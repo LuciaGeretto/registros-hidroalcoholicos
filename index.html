@@ -299,6 +299,7 @@ const INS = DATA.ins, PROP = {}, FAM = {};
 DATA.prop.forEach(p => PROP[p.c] = p);
 DATA.fams.forEach(f => FAM[f.f] = f);
 const MARCAS = { AM: "AM · Airmooding", OS: "OS · Organic Spa", TCS: "TCS · The Candle Shop" }, TIPOS = { ARO: "Aromatizador", DIF: "Difusor" };
+const APP_VERSION = "1.0.0";
 const ROLES = { supervisor: "Supervisor", planificacion: "Planificación", op_elab: "Operario elaboración", op_env: "Operario envasado", deposito: "Depósito", calidad: "Calidad" };
 const ROLE_LBL = { ...ROLES, operario: "Operario (elab. y env.)" };
 const LINEAS = { auto: "Línea automática", semi: "Línea semiautomática" };
@@ -416,14 +417,25 @@ function estado(o) {
 }
 
 /* ---------- firma (registro inmutable) ---------- */
-function ask(title, body, onOk, okLabel = "Confirmar y firmar") { S.modal = { title, body, onOk, okLabel }; render(); }
+// firmas críticas: en la versión independiente piden la contraseña otra vez
+const CRIT_RE = /^(Emitir orden|Guardar cambios|Anular la orden|Firmar control|Dar OK e iniciar maceración|Firmar dictamen|Firmar liberación de línea|Cerrar orden con la recepción de Presea|Firmar scrap de granel|Marcar tanque|Aprobar|Firma Supervisor|Firma Calidad)/;
+function ask(title, body, onOk, okLabel = "Confirmar y firmar") {
+  if (window.STANDALONE && typeof saReauth === "function" && CRIT_RE.test(title)) {
+    body += `<label class="field" style="margin-top:12px"><span class="lbl">Tu contraseña (firma crítica)</span><input id="reauth_pw" type="password" autocomplete="current-password"></label>`;
+    const f = onOk; onOk = async () => { const pw = document.getElementById("reauth_pw")?.value || ""; if (!pw) { toast("Ingresá tu contraseña para firmar."); return false; }
+      if (!(await saReauth(pw))) { toast("Contraseña incorrecta. No se firmó."); return false; } return f(); };
+  }
+  S.modal = { title, body, onOk, okLabel }; render();
+}
+// fecha y hora de la firma: la del servidor (versión independiente); si no responde, la del equipo
+async function horaServidor() { if (window.STANDALONE && typeof saAhora === "function") { try { const d = await saAhora(); if (d) return d; } catch (e) { } } return new Date(); }
 async function sign(o, path, v, create) {
   if (S.busy) return;
   if (S.preview) { toast("Vista previa: no se guarda nada. Salí de la vista previa para firmar."); return false; }
   if (!create && getp(o, path)?.f) { toast("Este registro ya está firmado y no se puede modificar."); return; }
   S.busy = true; render();
   try {
-    const at = new Date().toISOString(), id = rid(), p = path.join(".");
+    const at = (await horaServidor()).toISOString(), id = rid(), p = path.join(".");
     const op = S.plant?.id || null;
     const h = await hash(op ? { o: o.id, p, v, by: S.uid, at, op } : { o: o.id, p, v, by: S.uid, at });
     const f = op ? { by: S.uid, at, h, id, op } : { by: S.uid, at, h, id };
@@ -488,6 +500,7 @@ async function boot() {
       if (S.view.s === "list" && !m.has("supervisor")) { if (m.has("planificacion")) S.view.s = "plan"; else if (m.has("op_elab") || m.has("op_env") || m.has("operario")) S.view.s = "midia"; } } render(); }, () => { });
   S.db.doc("cfg/tanques").onSnapshot(s => { S.tqcfg = (s.exists && s.data().t) || {}; render(); }, () => { });
   S.db.collection("alcohol").orderBy("creado", "desc").limit(400).onSnapshot(s => { S.alcList = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => { });
+  S.db.doc("cfg/sistema").onSnapshot(s => { S.sistema = s.exists ? s.data() : {}; render(); }, () => { });
   if (window.STANDALONE) S.db.doc("cfg/sharepoint").onSnapshot(s => { const first = !S.spcfg; S.spcfg = s.exists ? s.data() : {}; if (first && typeof spAuto === "function") spAuto(); render(); }, () => { });
   S.db.doc("cfg/equipos").onSnapshot(s => { S.eqcfg = s.exists ? s.data() : null; render(); }, () => { });
   S.db.doc("cfg/catalogo").onSnapshot(s => { if (s.exists) { applyCatalog(s.data()); render(); } }, () => { });
@@ -536,6 +549,7 @@ function topBar() {
     ${nav}${lineaSide()}
     <div class="me">${S.meAvatar ? `<img alt="" src="${esc(S.meAvatar)}">` : ""}<span><b style="color:var(--ink)">${esc(who)}</b><br>${esc(rs)}</span></div>
     ${window.STANDALONE ? `<div class="side-acc">${saBar()}</div>` : ""}
+    <div class="note" style="font-size:11.5px;padding:4px 2px">Versión ${APP_VERSION}${S.sistema?.produccion ? " · producción" : " · pruebas"}</div>
   </div></aside>`;
 }
 function modal() {
@@ -840,9 +854,9 @@ function elabSections(o, L) {
   out.push(secBox("6", "Macerado", s.mac?.e || dicFinal ? `<span class="chip ok">Completo</span>` : s.mac?.i ? `<span class="chip ac">En reposo</span>` : `<span class="chip">Pendiente</span>`,
     `<p class="note">Calidad da el OK para iniciar la maceración. Dejar en reposo el producto hasta que Control de Calidad emita dictamen. El macerado termina con el dictamen.</p>` +
     (s.mac?.i ? sigLine(s.mac.i, "Inicio (OK de Calidad)") : "") +
-    (dicFinal && !s.mac?.e ? sigLine(ld.e, "Fin con dictamen " + ld.e.v.res.toLowerCase())
+    (dicFinal && !s.mac?.e ? (s.mrec ? mrecBlock(o, false) : "") + sigLine(ld.e, "Fin con dictamen " + ld.e.v.res.toLowerCase())
       : s.mac?.e ? sigLine(s.mac.e, "Fin")
-      : s.mac?.i ? pend("En reposo.")
+      : s.mac?.i ? pend("En reposo.") + mrecBlock(o, L)
       : !s.rec?.e ? pend("Primero se completa la recirculación.")
       : !ctlOk ? pend("Primero Calidad indica si hay que ajustar el granel (y se firma el ajuste).")
       : L && can("calidad") ? `<div class="bar"><button class="pri" data-act="macok">Dar OK e iniciar maceración</button></div>`
@@ -869,6 +883,21 @@ function recAjBlock(o, n, L, A) {
   html += stampPair(o, ["sec", key, String(n)], "recirculación", L && can("operario"), 10, "La hace el operario de elaboración.");
   html += `</div>`;
   if (g.e) html += `<div class="line"><div class="line-h"><b>Limpieza de bomba de elaboración · ajuste ${n}</b>${limChipK(s, lk) || `<span class="chip">Pendiente</span>`}</div>${limBlock(o, L, lk, { preguntar: true, eqs: fE, def: [g.i?.v?.eq || filtroElabDef()].filter(Boolean), pend: "La registra el operario al terminar la recirculación." })}</div>`;
+  return html;
+}
+// recirculados durante el macerado (para acelerarlo) hasta que Calidad aprueba; después de cada uno se limpia la bomba
+function mrecKs(o) { return Object.keys(o.sec?.mrec || {}).map(Number).sort((a, b) => a - b); }
+function mrecBlock(o, L) {
+  const s = o.sec || {}, ks = mrecKs(o), fE = bombasElab().length ? bombasElab() : eqArea("elab", true);
+  let html = `<p class="note" style="margin:8px 0 0">Recirculados para acelerar el macerado: se pueden hacer los que hagan falta hasta que Calidad apruebe. Al terminar cada uno se limpia la bomba de elaboración.</p>`;
+  ks.forEach(n => { const g = s.mrec[n], lk = "limmrec" + n;
+    html += `<div class="line"><div class="line-h"><b>Recirculado de macerado ${n}</b>${g.e ? `<span class="chip ok">Completo</span>` : `<span class="chip ac">En curso</span>`}</div>
+      ${g.i?.v?.eq ? `<p class="note" style="margin:0">Bomba: <b>${esc(eqName(g.i.v.eq))}</b></p>` : ""}${stampPair(o, ["sec", "mrec", String(n)], "recirculado", L && can("operario"), 0, "")}</div>`;
+    if (g.e) html += `<div class="line"><div class="line-h"><b>Limpieza de bomba de elaboración · recirculado ${n}</b>${limChipK(s, lk) || `<span class="chip">Pendiente</span>`}</div>${limBlock(o, L, lk, { eqs: fE, def: [g.i?.v?.eq || filtroElabDef()].filter(Boolean), pend: "La registra el operario al terminar el recirculado." })}</div>`;
+  });
+  const last = ks.length ? s.mrec[ks[ks.length - 1]] : null;
+  if (L && can("operario") && !o.sec?.anu && (!last || last.e)) { const n = (ks[ks.length - 1] || 0) + 1;
+    html += `<div class="bar">${fE.length > 1 ? `<select id="rec_eq" style="width:auto">${fE.map(k => `<option value="${esc(k)}">${esc(eqName(k))}</option>`).join("")}</select>` : ""}<button class="sm" data-act="st" data-p="sec.mrec.${n}.i" data-w="Inicio del recirculado de macerado ${n}">Iniciar recirculado ${n}</button></div>`; }
   return html;
 }
 function ctlBlock(o, L) {
@@ -1201,7 +1230,7 @@ const ACT = {
     if (p[1] === "lle" && p[2] === "e" && !(unP > 0)) { toast("Completá las unidades producidas antes de finalizar el llenado."); return; }
     if (["cajrec", "ajrec"].includes(p[1]) && p[3] === "e") { const g = cur().sec?.[p[1]]?.[p[2]]?.i; if (g && clockMin(new Date().toISOString()) - clockMin(g.f.at) < 10) { toast("La recirculación tiene que durar al menos 10 minutos."); return; } }
     if (p[1] === "rec" && p[2] === "e") { const g = cur().sec?.rec?.i; if (g && clockMin(new Date().toISOString()) - clockMin(g.f.at) < 10) { toast("La recirculación tiene que durar al menos 10 minutos."); return; } } ask(d.w, `<p>Hora: <b>${fhm(new Date().toISOString())}</b></p>`, () => { const o = cur(); let v = p[p.length - 1] === "e" && obs ? { obs } : {};
-      if ((p[1] === "rec" && p[2] === "i") || (["cajrec", "ajrec"].includes(p[1]) && p[3] === "i")) { const f = V("rec_eq") || filtroElabDef(); if (f) v = { eq: f }; }
+      if ((p[1] === "rec" && p[2] === "i") || (["cajrec", "ajrec", "mrec"].includes(p[1]) && p[3] === "i")) { const f = V("rec_eq") || filtroElabDef(); if (f) v = { eq: f }; }
       if (p[1] === "lle" && p[2] === "i" && planOf(o).linea) v = { eqs: eqArea(planOf(o).linea, true) };
       if (p[1] === "lle" && p[2] === "e") v = { ...v, un: unP };
       return sign(o, p, v); }); },
@@ -1566,7 +1595,7 @@ function pasoE(o) {
     if (!last) return ["Espera control de Calidad", "warn"];
     const nn = ks[ks.length - 1]; return !s.caj?.[nn]?.fin ? ["Ajuste pedido por Calidad", "warn"] : !s.cajrec?.[nn]?.e ? ["Recirculación del ajuste", "ac"] : ["Ajuste hecho · revisión de Calidad", "warn"]; }
   if (!s.mac?.i) return ["Espera OK de Calidad para macerar", "warn"];
-  if (!ld) return ["Macerando · espera dictamen", "ac"];
+  if (!ld) { const mk = Object.keys(s.mrec || {}); const lm = mk.length ? s.mrec[Math.max(...mk.map(Number))] : null; return lm && !lm.e ? ["Recirculado de macerado", "ac"] : ["Macerando · espera dictamen", "ac"]; }
   if (ld.e.v.res === "A AJUSTAR") return !s.aj?.[ld.n]?.fin ? ["Ajuste pedido por Calidad", "warn"] : !s.ajrec?.[ld.n]?.e ? ["Recirculación del ajuste", "ac"] : ["Ajuste hecho · espera dictamen", "warn"];
   if (ld.e.v.res === "RECHAZADO") return ["Rechazada", "bad"];
   if (!s.presea) return ["Aprobada · carga en Presea", "ok"];
@@ -1990,6 +2019,22 @@ function aromaOrden(o) { if (!o) return ""; if (o.tipo === "E") return aromaDe(P
   const e = typeof granelDe === "function" ? granelDe(o) : null; if (e) return aromaOrden(e); const g = o.em.v.gcod; return g ? aromaDe(PROP[g] || { d: o.em.v.gdesc || "", c: g }) : ""; }
 // aroma que tenía el equipo cuando se limpió: el del último uso que empezó antes de la limpieza
 function aromaPrevio(eq, startTs) { const ev = eqEventos(); let a = ""; for (const x of ev) { if (x.eq !== eq || x.k !== "uso") continue; if (new Date(x.ini).getTime() < startTs + 6e4) a = x.aroma; } return a; }
+// texto de la operación de limpieza: qué equipo y en qué momento
+const minus = t => String(t || "").replace(/^./, c => c.toLowerCase());
+// qué se limpió y de qué lote: "Limpieza de bomba sector elaboración - recirculado 1 del lote 041226-TVC1"
+function limMomento(o, key, lote) {
+  const dl = lote ? ` del lote ${lote}` : "";
+  if (key === "limt") return lote ? `lote ${lote}` : "";
+  if (key === "limtb") { const t = Object.values(o?.sec?.limt || {}).map(x => limN(x)?.v.eqs || []).flat().find(q => q.startsWith("T")); return `limpieza del ${t ? minus(eqName(t)) : "tanque"}${dl}`; }
+  if (key === "lim") return o?.tipo === "V" ? `envasado${dl}` : `recirculado${dl}`;
+  let m = /^limcajrec(\d+)$/.exec(key); if (m) return `recirculado del ajuste del control ${m[1]}${dl}`;
+  m = /^limajrec(\d+)$/.exec(key); if (m) return `recirculado del ajuste del dictamen ${m[1]}${dl}`;
+  m = /^limmrec(\d+)$/.exec(key); if (m) return `recirculado ${m[1]}${dl}`;
+  return lote ? `lote ${lote}` : "";
+}
+// el lote es el del producto que tenía el equipo (en el tanque y la bomba después del tanque, el anterior)
+function limOp(o, key, eqs, lote) { const mo = limMomento(o, key, lote); return `Limpieza de ${eqs.map(q => minus(eqName(q))).join(" y ")}${mo ? ` - ${mo}` : ""}`; }
+function lotePrevio(eq, startTs) { let l = ""; for (const x of eqEventos()) { if (x.eq !== eq || x.k !== "uso") continue; if (new Date(x.ini).getTime() < startTs + 6e4) l = x.lote; } return l; }
 function limKeys(o) { return Object.keys(o.sec || {}).filter(k => /^lim/.test(k) && !/ok$/.test(k)); }
 function eqEventos() {
   if (S._ev && S._ev.l === S.list && S._ev.c === S.eqcfg && S._ev.t === S.tqcfg) return S._ev.v;
@@ -2003,7 +2048,7 @@ function eqEventos() {
         ev.push({ eq: tq, k: "uso", op: "Producción", o, prod: prodE(o), lote: o.lote, ini: s.ver.f.at, fin: s.mac?.i?.f.at || null, by: s.ver.f, obs: s.cie ? `Neto ${fmt(s.cie.v.neto)} kg` : "" });
         if (s.mac?.i) ev.push({ eq: tq, k: "uso", op: "Macerado", o, prod: prodE(o), lote: o.lote, ini: s.mac.i.f.at, fin: fin ? fin.f.at : null, by: s.mac.i.f, finBy: fin?.f, obs: fin ? (ld && fin === ld.e ? "Dictamen " + ld.e.v.res.toLowerCase() : "") : "En reposo" });
       }
-      ["cajrec", "ajrec"].forEach(key => Object.entries(s[key] || {}).forEach(([n, g]) => { if (!g?.i) return; const f = g.i.v?.eq || filtroElabDef(); if (f) ev.push({ eq: f, k: "uso", op: `Recirculación (ajuste ${n})`, o, prod: prodE(o), lote: o.lote, ini: g.i.f.at, fin: g.e?.f.at || null, by: g.i.f, obs: tq ? eqName(tq) : "" }); }));
+      ["cajrec", "ajrec", "mrec"].forEach(key => Object.entries(s[key] || {}).forEach(([n, g]) => { if (!g?.i) return; const f = g.i.v?.eq || filtroElabDef(); if (f) ev.push({ eq: f, k: "uso", op: key === "mrec" ? `Recirculado de macerado ${n}` : `Recirculación (ajuste ${n})`, o, prod: prodE(o), lote: o.lote, ini: g.i.f.at, fin: g.e?.f.at || null, by: g.i.f, obs: tq ? eqName(tq) : "" }); }));
       if (s.rec?.i) { const f = s.rec.i.v?.eq || filtroElabDef(); if (f) ev.push({ eq: f, k: "uso", op: "Recirculación", o, prod: prodE(o), lote: o.lote, ini: s.rec.i.f.at, fin: s.rec.e?.f.at || null, by: s.rec.i.f, obs: tq ? eqName(tq) : "" }); }
     } else if (s.lle?.i) {
       const eqs = s.lle.i.v?.eqs || (planOf(o).linea ? eqArea(planOf(o).linea, true) : []);
@@ -2012,16 +2057,17 @@ function eqEventos() {
     // al limpiar el tanque se usa la bomba de elaboración: queda sucia con el producto que tenía el tanque
     if (o.tipo === "E") Object.entries(s.limt || {}).forEach(([n, raw]) => { const N = limN(raw); if (!N?.done) return; const t = (N.v.eqs || []).find(q => q.startsWith("T")); if (!t) return;
       const b = s.limtb ? [...new Set(Object.values(s.limtb).flatMap(x => limN(x)?.v.eqs || []))] : []; const bs = b.length ? b : [filtroElabDef()].filter(Boolean);
-      bs.forEach(eq => ev.push({ eq, k: "uso", op: `Limpieza ${eqName(t).toLowerCase()}`, o, tqLim: t, prod: "", lote: "", ini: new Date(`${N.v.fecha}T${N.v.ini}`).toISOString(), fin: new Date(`${N.v.fecha}T${N.v.fin}`).toISOString(), by: N.f, obs: `Con el producto que tenía el ${eqName(t).toLowerCase()}` })); });
+      bs.forEach(eq => ev.push({ eq, k: "uso", op: `Limpieza de ${minus(eqName(t))} con la bomba`, o, tqLim: t, prod: "", lote: "", ini: new Date(`${N.v.fecha}T${N.v.ini}`).toISOString(), fin: new Date(`${N.v.fecha}T${N.v.fin}`).toISOString(), by: N.f, obs: `Con el producto que tenía el ${eqName(t).toLowerCase()}` })); });
     limKeys(o).forEach(key => Object.entries(s[key] || {}).forEach(([n, raw]) => { const N = limN(raw); if (!N?.done) return; const e = { v: N.v, f: N.f }, ok = s[key + "ok"]?.[n];
-      (e.v.eqs || []).forEach(eq => ev.push({ eq, k: "lim", op: "Limpieza", o, key, n, e, ok, prod: "", lote: o.lote, ini: e.v.fecha + "T" + e.v.ini, fin: e.v.fecha + "T" + e.v.fin, t: limT(e.v), by: e.f, obs: [e.v.kg > 0 ? `${fmt(e.v.kg, 1)} kg alcohol${e.v.lote ? " lote " + e.v.lote : ""}` : "Sin alcohol", ok ? "aprobada" : "sin aprobar", e.v.obs].filter(Boolean).join(" · ") })); }));
+      (e.v.eqs || []).forEach(eq => ev.push({ eq, k: "lim", op: limOp(o, key, [eq]), o, key, n, e, ok, prod: "", lote: o.lote, ini: e.v.fecha + "T" + e.v.ini, fin: e.v.fecha + "T" + e.v.fin, t: limT(e.v), by: e.f, obs: [e.v.kg > 0 ? `${fmt(e.v.kg, 1)} kg alcohol${e.v.lote ? " lote " + e.v.lote : ""}` : "Sin alcohol", ok ? "aprobada" : "sin aprobar", e.v.obs].filter(Boolean).join(" · ") })); }));
   });
   const ts = x => x.t || new Date(x.ini).getTime();
   ev.forEach(x => x.ts = ts(x)); ev.sort((a, b) => a.ts - b.ts);
   ev.forEach(x => { if (x.k === "uso" && !x.tqLim) x.aroma = aromaOrden(x.o); });
   ev.forEach(x => { if (!x.tqLim) return; const st = new Date(x.ini).getTime(); let p = null; for (const u of ev) { if (u.eq === x.tqLim && u.k === "uso" && !u.tqLim && u.o !== x.o && new Date(u.ini).getTime() < st + 6e4) p = u; }
-    x.aroma = p ? p.aroma : ""; if (p) { x.prod = p.prod; x.lote = p.lote; x.o = p.o; } else x.o = null; });
-  ev.forEach(x => { if (x.k !== "lim") return; const st = new Date(`${x.e.v.fecha}T${x.e.v.ini || "00:00"}`).getTime(); let a = ""; for (const u of ev) { if (u.eq === x.eq && u.k === "uso" && new Date(u.ini).getTime() < st + 6e4) a = u.aroma; } x.aroma = a; });
+    x.aroma = p ? p.aroma : ""; if (p) { x.prod = p.prod; x.lote = p.lote; x.o = p.o; x.op += ` - lote ${p.lote}`; } else x.o = null; });
+  ev.forEach(x => { if (x.k !== "lim") return; const st = new Date(`${x.e.v.fecha}T${x.e.v.ini || "00:00"}`).getTime(); let a = "", lp = ""; for (const u of ev) { if (u.eq === x.eq && u.k === "uso" && new Date(u.ini).getTime() < st + 6e4) { a = u.aroma; lp = u.lote; } } x.aroma = a;
+    x.op = limOp(x.o, x.key, [x.eq], x.key === "limt" || x.key === "limtb" ? lp : x.o.lote); });
   S._ev = { l: S.list, c: S.eqcfg, t: S.tqcfg, v: ev }; return ev;
 }
 // estado para el Form 40
@@ -2189,7 +2235,7 @@ function alcRows(desde, hasta) {
     const N = limN(e); if (!N?.done) return; const v = N.v; e = { v, f: N.fe || N.f }; if (!(v.kg > 0) || v.fecha < desde || v.fecha > hasta) return;
     const eqs = (v.eqs || []).map(eqName), ar = o.tipo === "E" ? "Elaboración" : "Envasado" + (planOf(o).linea ? " · " + LINEAS[planOf(o).linea] : "");
     const st0 = new Date(`${v.fecha}T${v.ini || "00:00"}`).getTime(), arom = [...new Set((v.eqs || []).map(q => aromaPrevio(q, st0)).filter(Boolean))].join(" / ");
-    out.push({ fecha: v.fecha, cod: v.cod || alcCod(), lote: v.lote || "", aroma: arom, sol: whoW(e.f), uso: "Limpieza de " + eqs.map(x => x.replace(/^./, c => c.toLowerCase())).join(" y "), sector: ar, kg: v.kg, obs: [`Lote ${o.lote}`, `${v.ini}–${v.fin}`, v.obs, o.sec?.[key + "ok"]?.[n] ? "aprobó " + whoW(o.sec[key + "ok"][n].f) : "sin aprobar"].filter(Boolean).join(" · "), o, t: limT(v), ap: o.sec?.[key + "ok"]?.[n] || null, apAct: { id: o.id, k: key, n } });
+    out.push({ fecha: v.fecha, cod: v.cod || alcCod(), lote: v.lote || "", aroma: arom, sol: whoW(e.f), uso: limOp(o, key, v.eqs || [], key === "limt" || key === "limtb" ? lotePrevio((v.eqs || [])[0], st0) : o.lote), sector: ar, kg: v.kg, obs: [`Lote ${o.lote}`, `${v.ini}–${v.fin}`, v.obs, o.sec?.[key + "ok"]?.[n] ? "aprobó " + whoW(o.sec[key + "ok"][n].f) : "sin aprobar"].filter(Boolean).join(" · "), o, t: limT(v), ap: o.sec?.[key + "ok"]?.[n] || null, apAct: { id: o.id, k: key, n } });
   })); });
   (S.alcList || []).forEach(a => { const r = a.reg; if (!r?.f) return; const fe = ymdOf(r.f.at); if (fe < desde || fe > hasta) return;
     out.push({ fecha: fe, cod: r.v.cod || alcCod(), lote: r.v.lote || "", sol: whoW(r.f), uso: r.v.uso, sector: r.v.sector, kg: r.v.kg, obs: [hmOf(r.f.at), r.v.obs, a.ok ? "aprobó " + whoW(a.ok.f) : "sin aprobar"].filter(Boolean).join(" · "), man: a, t: new Date(r.f.at).getTime(), ap: a.ok || null }); });
@@ -2364,6 +2410,7 @@ async function orderPdf(o) {
     const ld = lastDic(o), dicFinal = ld && ld.e.v.res !== "A AJUSTAR";
     sec(6, "Macerado", s.mac?.e || dicFinal ? "Completo" : s.mac?.i ? "En reposo" : "Pendiente");
     if (s.mac?.i) firmas([["Inicio (OK de Calidad)", s.mac.i], [s.mac.e ? "Fin" : "Fin (con dictamen)", s.mac.e || (dicFinal ? ld.e : null)]]);
+    if (s.mrec) T({ head: [["Recirculado", "Inicio", "Fin", "Duración", "Realizó"]], body: Object.keys(s.mrec).map(Number).sort((a, b) => a - b).map(n => { const g = s.mrec[n]; return [n, g.i ? fdt(g.i.f.at) : "—", g.e ? fdt(g.e.f.at) : "en curso", durTxt(g), g.i ? who(g.i.f) : "—"]; }) });
     sec(7, "Cierre en Presea", s.presea ? "Cargada" : "Pendiente");
     if (s.presea) { kv(s.presea.v.asset ? [["Archivo", s.presea.v.name], ["Tamaño", fsize(s.presea.v.size)], ["Huella SHA-256", s.presea.v.sha || "—", { fontSize: 6 }]] : [["N° orden", s.presea.v.ord], ["N° recepción", s.presea.v.rec]], s.presea.v.asset ? 1 : 2); firmas([["Supervisor", s.presea]]); }
     sec(8, "Dictamen de Calidad", ld ? ld.e.v.res : "Pendiente");
@@ -2433,6 +2480,16 @@ async function orderPdf(o) {
     sec(n++, "Cierre en Presea", s.presea ? "Cargada" : "Pendiente");
     if (s.presea) { kv(s.presea.v.asset ? [["Archivo", s.presea.v.name], ["Tamaño", fsize(s.presea.v.size)], ["Huella SHA-256", s.presea.v.sha || "—", { fontSize: 6 }]] : [["N° orden", s.presea.v.ord], ["N° recepción", s.presea.v.rec]], s.presea.v.asset ? 1 : 2); firmas([["Supervisor", s.presea]]); }
   }
+  // limpiezas de equipos registradas en la orden (y las que se decidió no hacer)
+  const etq = k => k === "limt" ? "Tanque, antes de elaborar" : k === "limtb" ? "Bomba, después del tanque" : k === "lim" ? (o.tipo === "E" ? "Bomba, después de recircular" : "Línea, fin de envasado")
+    : /^limcajrec/.test(k) ? `Bomba, ajuste del control ${k.slice(9)}` : /^limajrec/.test(k) ? `Bomba, ajuste del dictamen ${k.slice(8)}` : /^limmrec/.test(k) ? `Bomba, recirculado de macerado ${k.slice(7)}` : k;
+  const lrows = [];
+  limKeys(o).forEach(k => Object.keys(s[k] || {}).map(Number).sort((a, b) => a - b).forEach(nn => { const N = limN(s[k][nn]); if (!N) return; const v = N.v, ok = s[k + "ok"]?.[nn];
+    const ar = [...new Set((v.eqs || []).map(q => aromaPrevio(q, new Date(`${v.fecha}T${v.ini || "00:00"}`).getTime())).filter(Boolean))].join(" / ");
+    lrows.push([etq(k), (v.eqs || []).map(eqName).join(", "), ar || "—", `${fd(v.fecha)} ${v.ini} a ${N.done ? v.fin : "en curso"}`, N.done ? fmt(v.kg || 0, 1) + " kg" : "—", v.lote || "—", `${who(N.f)}${N.fe && N.fe.by !== N.f.by ? " / " + who(N.fe) : ""}`, ok ? who(ok.f) : "Pendiente"]); }));
+  Object.keys(s).filter(k => /^nolim/.test(k)).forEach(k => { const e = s[k]; lrows.push([etq(k.slice(2)), "No se limpió", "—", fdt(e.f.at), "—", "—", who(e.f), "Motivo: " + (e.v.obs || "—")]); });
+  if (lrows.length) { sec("", "Limpieza de equipos", String(lrows.length));
+    T({ head: [["Etapa", "Equipo", "Aroma anterior", "Fecha y horario", "Alcohol", "Lote alcohol", "Limpió", "Aprobó"]], body: lrows, columnStyles: { 0: { cellWidth: 30 }, 3: { cellWidth: 28 } } }); }
   const ob = vals(o.obs);
   sec("", "Observaciones", String(ob.length));
   T({ body: ob.length ? ob.map(e => [e.v.t, sgt(e)]) : [["Sin observaciones.", ""]], columnStyles: { 1: { cellWidth: 52 } } });
@@ -2441,7 +2498,7 @@ async function orderPdf(o) {
     styles: { fontSize: 6, cellPadding: 1 }, columnStyles: { 0: { cellWidth: 38 }, 1: { cellWidth: 22 }, 2: { cellWidth: 25 }, 3: { cellWidth: 16 }, 4: { fontSize: 5.2 } } });
 
   // encabezado y pie en cada página
-  const pages = doc.getNumberOfPages(), gen = `Registro electrónico generado el ${fdt(new Date().toISOString())} por ${nm(S.uid)} · Copia controlada: carpeta ANMAT de Calidad`;
+  const pages = doc.getNumberOfPages(), gen = `Registro electrónico generado el ${fdt(new Date().toISOString())} por ${nm(S.uid)} · Copia controlada: carpeta ANMAT de Calidad · App v${APP_VERSION}`;
   for (let i = 1; i <= pages; i++) {
     doc.setPage(i); doc.setDrawColor(...C.ink); doc.setLineWidth(0.35); doc.rect(M.left, 10, W, 16);
     doc.line(M.left + W - 34, 10, M.left + W - 34, 26);
@@ -2695,8 +2752,10 @@ function saBar() { return `<button class="sm ghost" data-act="saclave">Cambiar c
 
 /* ---------- administración de usuarios ---------- */
 // borrar datos de prueba: órdenes, firmas, alcohol, historial y PDF de Presea. Queda la configuración y los usuarios.
+async function saAhora() { const { data, error } = await sb.rpc("ahora"); if (error || !data) return null; const d = new Date(data); return isNaN(d) ? null : d; }
+async function saReauth(pw) { if (!SB_USER?.email) return false; const { error } = await sb.auth.signInWithPassword({ email: SB_USER.email, password: pw }); return !error; }
 function borrarCard() {
-  if (!ownerEff()) return "";
+  if (!ownerEff() || S.sistema?.produccion) return "";
   return `<div class="card hd" style="border-color:var(--bad)"><h3>Borrar datos de prueba</h3>
     <p class="note" style="margin:0">Borra <b>todas</b> las órdenes de elaboración y envasado, las firmas, los registros de alcohol, el historial y los PDF de Presea guardados en Supabase. Con eso quedan vacías las bitácoras, el estado de equipos y la planilla de alcohol. <b>No</b> borra usuarios, roles, tanques, equipos, datos maestros ni la configuración de SharePoint, ni lo que ya esté guardado en SharePoint. No se puede deshacer.</p>
     <div class="row" style="align-items:flex-end"><label class="field" style="flex:0 1 260px"><span class="lbl">Escribí BORRAR para confirmar</span><input id="bor_ok" autocomplete="off" data-fixed="1"></label>
