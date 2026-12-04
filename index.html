@@ -382,6 +382,30 @@ function f37Lines(cod, kg) {
   L.forEach(l => { l.pct = +l.pct.toFixed(5); l.q = +(kg * l.pct).toFixed(3); });
   return L;
 }
+/* cantidad efectiva (puede haberla modificado el supervisor por la capacidad del tanque) */
+function kgMods(o) { const m = o.sec?.kgmod || {}; return Object.keys(m).map(Number).sort((a, b) => a - b).map(n => m[n]); }
+function hE(o) { const v = o.em?.v || {}, ms = kgMods(o), m = ms[ms.length - 1]; return m ? { ...v, kg: m.v.kg, lines: m.v.lines } : v; }
+function kgConf(o, tq) {
+  if (!o || o.tipo !== "E" || o.sec?.anu || closed(o)) return null;
+  const t = String(tq || tqDe(o) || "").trim(), cap = +(tqCfg(t)?.cap) || 0, kg = +hE(o).kg || 0;
+  if (!t || !(cap > 0) || !(kg > cap + 1e-6)) return null;
+  if (Object.values(o.sec?.kgok || {}).some(x => x.v.tq === t && x.v.kg === kg)) return null;
+  return { t, cap, kg };
+}
+function hayPesadas(o) { return Object.values(o.sec?.pes || {}).some(g => vals(g.r).length); }
+function kgBanner(o, RO) {
+  const ms = kgMods(o), oks = Object.values(o.sec?.kgok || {});
+  const hist = ms.map(m => `<div class="note">Cantidad modificada de ${fmt(m.v.antes)} kg a <b>${fmt(m.v.kg)} kg</b> (tanque ${esc(m.v.tq)}, ${fmt(+(tqCfg(m.v.tq)?.cap) || 0, 0)} kg)${m.v.motivo ? " · " + esc(m.v.motivo) : ""}${sigLine(m)}</div>`).join("")
+    + oks.map(m => `<div class="note">Se mantuvo ${fmt(m.v.kg)} kg con el tanque ${esc(m.v.tq)}${m.v.motivo ? " · " + esc(m.v.motivo) : ""}${sigLine(m)}</div>`).join("");
+  const c = kgConf(o); if (!c) return hist;
+  const pes = hayPesadas(o);
+  return hist + `<div class="banner bad"><b>⚠ Inconsistencia entre lo solicitado y el tanque.</b> La cantidad solicitada (<b>${fmt(c.kg)} kg</b>) supera la capacidad del tanque ${esc(c.t)} (<b>${fmt(c.cap, 0)} kg</b>). ¿Hay que modificar lo solicitado?
+    ${RO ? "" : can("supervisor") ? `<div class="row" style="margin-top:8px">
+      ${pes ? "" : `<label class="field" style="flex:0 1 180px"><span class="lbl">Nueva cantidad (kg)</span><input id="kgm_kg" inputmode="decimal" value="${esc(String(c.cap))}" data-keep="1"></label>`}
+      <label class="field"><span class="lbl">Motivo / observación</span><input id="kgm_mot" value="Capacidad del tanque ${esc(c.t)}" data-keep="1"></label></div>
+      <div class="bar">${pes ? `<span class="note">Ya hay pesadas registradas: no se puede cambiar la cantidad. Si corresponde, anulá la orden y emití otra.</span>` : `<button class="pri" data-act="kgmod">Sí, modificar lo solicitado</button>`}<button class="ghost" data-act="kgok">No, mantener ${fmt(c.kg)} kg</button></div>`
+      : `<div class="note" style="margin-top:6px">Avisá al supervisor: tiene que modificar la cantidad solicitada (o confirmar que se mantiene) antes de pesar.</div>`}</div>`;
+}
 /* ---------- envasado: cálculo ---------- */
 function famAroma(F, A) { return F.fix || A || ""; }
 function subst(it, A) { return it.c.replace("{A}", it.m && it.m[A] != null ? it.m[A] : A); }
@@ -418,7 +442,7 @@ function estado(o) {
 
 /* ---------- firma (registro inmutable) ---------- */
 // firmas críticas: en la versión independiente piden la contraseña otra vez
-const CRIT_RE = /^(Emitir orden|Guardar cambios|Anular la orden|Firmar control|Dar OK e iniciar maceración|Firmar dictamen|Firmar liberación de línea|Cerrar orden con la recepción de Presea|Firmar scrap de granel|Marcar tanque|Aprobar|Firma Supervisor|Firma Calidad)/;
+const CRIT_RE = /^(Emitir orden|Modificar cantidad|Mantener la cantidad|Guardar cambios|Anular la orden|Firmar control|Dar OK e iniciar maceración|Firmar dictamen|Firmar liberación de línea|Cerrar orden con la recepción de Presea|Firmar scrap de granel|Marcar tanque|Aprobar|Firma Supervisor|Firma Calidad)/;
 function ask(title, body, onOk, okLabel = "Confirmar y firmar") {
   if (window.STANDALONE && typeof saReauth === "function" && CRIT_RE.test(title)) {
     body += `<label class="field" style="margin-top:12px"><span class="lbl">Tu contraseña (firma crítica)</span><input id="reauth_pw" type="password" autocomplete="current-password"></label>`;
@@ -598,7 +622,7 @@ function listView() {
   <div class="list">${rows.length ? rows.map(card).join("") : `<div class="card empty">${S.loaded ? (t === "abiertas" ? "No hay órdenes en curso. La supervisora emite cada orden con fecha, lote y cantidades; acá aparecen para completarlas." : "Todavía no hay órdenes cerradas.") : "Cargando órdenes…"}</div>`}</div>`;
 }
 function card(o) {
-  const [e, c] = estado(o), h = o.em?.v || {};
+  const [e, c] = estado(o), h = o.tipo === "E" ? hE(o) : (o.em?.v || {});
   const qty = o.tipo === "E" ? `${fmt(h.kg)} kg` : `${fmt(h.un, 0)} un`;
   return `<button class="card oc oc-t" data-act="open" data-id="${esc(o.id)}"><span class="t ${o.tipo === "V" ? "v" : ""}">${o.tipo === "E" ? "F37 ELAB" : "F41 ENV"}</span>
    <span class="l">${esc(o.lote || "—")}</span><span class="chip ${c}">${esc(e)}</span>${miniTank(o)}
@@ -640,7 +664,7 @@ function new37View() {
    <label class="field"><span class="lbl">Tanque previsto</span><input id="n_tqp" value="${esc(d.tqp || "")}" data-dr="tqp" list="dl_tq" placeholder="N° de tanque">${dlTanques()}${cap ? `<span class="note">${esc(TQ_TIPOS[tqCfg(d.tqp)?.tipo] || "")} · ${fmt(cap, 0)} kg</span>` : ""}</label>
    <label class="field"><span class="lbl">Fecha de emisión</span><input id="n_fecha" type="date" value="${esc(d.fecha)}" data-dr="fecha"></label>
    <label class="field"><span class="lbl">N° lote del día</span><input id="n_n" inputmode="numeric" value="${esc(d.n)}" data-dr="n"></label>
-   <label class="field"><span class="lbl">Cantidad solicitada (kg)</span><input id="n_kg" inputmode="decimal" value="${esc(d.kg)}" data-dr="kg">${cap && num(d.kg) === cap ? `<span class="note">Capacidad del tanque ${esc(d.tqp)}; se puede cambiar.</span>` : ""}</label>
+   <label class="field"><span class="lbl">Cantidad solicitada (kg)</span><input id="n_kg" inputmode="decimal" value="${esc(d.kg)}" data-dr="kg">${cap && num(d.kg) === cap ? `<span class="note">Capacidad del tanque ${esc(d.tqp)}; se puede cambiar.</span>` : cap && num(d.kg) > cap ? `<span class="note" style="color:var(--bad,#b42318)">⚠ Supera la capacidad del tanque ${esc(d.tqp)} (${fmt(cap, 0)} kg).</span>` : ""}</label>
    <label class="field"><span class="lbl">Fecha programada</span><input id="n_pf" type="date" value="${esc(d.pfecha || d.fecha)}" data-dr="pfecha"></label>
 </div>
    <div class="grid">
@@ -783,7 +807,7 @@ function orderView(o, RO) {
    <div class="card hd"><div class="hd-top"><div><div class="lbl">${o.tipo === "E" ? "Orden de elaboración · P08 Form 37" : "Orden de envasado · P08 Form 41"}</div><div class="lote">${esc(o.lote)}</div></div>
     <span class="chip ${c}" style="font-size:13px">${esc(e)}</span></div>
     ${o.tipo === "E" ? `<div class="kv"><div><span class="lbl">Cód_Alfa</span><b class="mono">${esc(h.cod)}</b></div><div><span class="lbl">Detalle</span><b>${esc(h.det)}</b></div>
-      <div><span class="lbl">Marca</span><b>${esc(h.marca)}</b></div><div><span class="lbl">Cantidad solicitada</span><b class="num">${fmt(h.kg)} kg</b></div>
+      <div><span class="lbl">Marca</span><b>${esc(h.marca)}</b></div><div><span class="lbl">Cantidad solicitada</span><b class="num">${kgMods(o).length ? `<s style="opacity:.6">${fmt(o.em.v.kg)}</s> → ${fmt(hE(o).kg)} kg <span class="chip warn">Modificada</span>` : `${fmt(h.kg)} kg`}</b></div>
       <div><span class="lbl">Fecha de emisión</span><b>${fd(h.fecha)}</b></div><div><span class="lbl">Vto. lote</span><b class="mono">${esc(h.vto)}</b></div>
       <div><span class="lbl">Tanque N°</span><b>${esc(tqDe(o) || "—")}</b></div><div><span class="lbl">Recepción Presea</span><b>${esc(preseaTxt(o))}</b></div>
       <div><span class="lbl">Densidad a 15 °C (Calidad)</span><b class="num">${densDe(o) ? fmt(densDe(o), 4) + " g/mL" : "—"}</b></div></div>`
@@ -796,6 +820,7 @@ function orderView(o, RO) {
       <div><span class="lbl">Tanque N°</span><b>${esc(tqDe(o) || "—")}</b></div><div><span class="lbl">Recepción Presea</span><b>${esc(preseaTxt(o))}</b></div></div>`}
     ${sigLine(o.em, "Emitió")}
     ${RO ? "" : planEditor(o)}
+    ${o.tipo === "E" ? kgBanner(o, RO) : ""}
     ${o.sec?.vac ? `<div class="banner">Tanque vaciado.${o.sec.vac.v.obs ? " " + esc(o.sec.vac.v.obs) : ""}${sigLine(o.sec.vac)}</div>` : ""}
     ${o.sec?.anu ? `<div class="banner bad"><b>Orden anulada.</b> Motivo: ${esc(o.sec.anu.v.motivo)}${sigLine(o.sec.anu)}</div>` : ""}</div>`;
   const live = !RO && !closed(o);
@@ -805,7 +830,7 @@ function orderView(o, RO) {
 
 /* ----- F37 ----- */
 function elabSections(o, L) {
-  const s = o.sec || {}, h = o.em.v, out = [];
+  const s = o.sec || {}, h = hE(o), out = [], kc = kgConf(o);
   // 0 limpieza del tanque (antes de elaborar)
   out.push(secBox("", "Limpieza del tanque", limChip(s.limt) || `<span class="chip">Opcional</span>`, limBlock(o, L, "limt", { tanque: true,
     intro: (() => { const t = o.plan?.tq || o.em.v.tq; if (!t) return "Si limpiaste el tanque antes de elaborar, registralo acá con el alcohol que usaste."; const x = eqEstado("T" + t);
@@ -825,7 +850,7 @@ function elabSections(o, L) {
        <div class="row">${limTq(o) ? `<div class="field" style="flex:0 1 160px"><span class="lbl">Tanque N°</span><b style="font-size:20px;padding:8px 0">${esc(limTq(o))}</b><span class="note">de la limpieza</span></div>` : `<label class="field"><span class="lbl">Tanque N°</span><input id="ver_tq" value="${esc(h.tq || o.plan?.tq || "")}" list="dl_tq">${dlTanques()}</label>`}<label class="field"><span class="lbl">Tara (kg)</span><input id="ver_tara" inputmode="decimal"></label>
        <button class="pri" data-act="ver">Firmar verificación</button></div>` : pend("Pendiente de verificación por el operario.")));
   // 2 pesadas
-  const lines = h.lines.map((l, i) => pesLine(o, l, i, L)).join("");
+  const lines = (kc ? `<div class="banner bad">No se puede pesar: la cantidad solicitada (${fmt(kc.kg)} kg) supera la capacidad del tanque ${esc(kc.t)} (${fmt(kc.cap, 0)} kg). Lo tiene que resolver el supervisor arriba.</div>` : "") + h.lines.map((l, i) => pesLine(o, l, i, L && !kc)).join("");
   const allW = h.lines.every(l => vals(s.pes?.[l.k]?.r).length);
   out.push(secBox("2", "Pesadas · método y formulación", allW ? `<span class="chip ok">Todo pesado</span>` : `<span class="chip">En curso</span>`,
     `<ol class="instr"><li>Conectar la manguera a la válvula inferior y cargar el alcohol. Considerar un margen de ± 5 %.</li><li>Desconectar la manguera, encender la aspiración, abrir la tapa superior e incorporar ${conFiltro(h.cod) ? "el filtro UV (mezclar 10 min) y luego " : ""}la esencia fraccionada.</li><li>Tarar, registrar el peso del agua y llevar a peso teórico.</li></ol>${lines}`));
@@ -987,7 +1012,7 @@ function dicBlock(o, L) {
     <div class="bar"><button class="pri sp" data-act="dic" data-n="${n}" ${S.dres ? "" : "disabled"}>Firmar dictamen</button></div></div>`;
 }
 const AJ_TIPOS = { alc: "Alcohol", agu: "Agua", esn: "Esencia", fil: "Filtro UV" };
-function ajCode(o, t) { if (t === "alc") return "ALCKG"; if (t === "agu") return "INS1339"; if (t === "fil") return "INS1562"; return o.em.v.lines.find(l => l.k === "esn")?.c || ""; }
+function ajCode(o, t) { if (t === "alc") return "ALCKG"; if (t === "agu") return "INS1339"; if (t === "fil") return "INS1562"; return hE(o).lines.find(l => l.k === "esn")?.c || ""; }
 function ajEditor(o) {
   if (!S.ajd || S.ajd.o !== o.id) S.ajd = { o: o.id, rows: [{ t: "", c: "", q: "" }] };
   const tipos = Object.keys(AJ_TIPOS).filter(t => t !== "fil" || conFiltro(o.em.v.cod));
@@ -1187,7 +1212,8 @@ const ACT = {
     const h = { fecha: d.fecha, n: +d.n, cod: d.cod, det: P.d, marca: P.m, kg, vto: vtoDeFecha(d.fecha), lines: f37Lines(d.cod, kg) };
     const old = d.replace ? S.orders[d.replace] : null;
     if (old && Object.keys(old.sec || {}).length) { toast("La orden ya empezó: no se puede modificar. Anulala y emití una nueva."); return; }
-    ask((old ? "Guardar cambios · " : "Emitir orden de elaboración ") + lote, `<p>${esc(P.d)} · <b>${fmt(kg)} kg</b></p>`, async () => {
+    const capP = +(tqCfg(String(d.tqp || "").trim())?.cap) || 0;
+    ask((old ? "Guardar cambios · " : "Emitir orden de elaboración ") + lote, `<p>${esc(P.d)} · <b>${fmt(kg)} kg</b></p>${capP && kg > capP ? `<div class="banner bad">⚠ ${fmt(kg)} kg supera la capacidad del tanque ${esc(d.tqp)} (${fmt(capP, 0)} kg). ¿Querés emitirla igual? Si no, cancelá y modificá la cantidad.</div>` : ""}`, async () => {
       const id = "E-" + lote + "-" + rid().slice(-4);
       if (old) { const a = await sign(old, ["sec", "anu"], { motivo: "Modificada: reemplazada por una nueva emisión (" + lote + ")" }); if (!a) return false; }
       const ok = await sign({ id }, ["em"], h, { tipo: "E", creado: new Date().toISOString(), por: S.uid, lote, cod: d.cod, plan: { fecha: d.pfecha || d.fecha, seq: old && (planOf(old).fecha === (d.pfecha || d.fecha)) ? planOf(old).seq : nextSeq("E", d.pfecha || d.fecha), linea: null, tq: (d.tqp || "").trim() || null } });
@@ -1215,16 +1241,27 @@ const ACT = {
     S.view.s = "new37"; render(); window.scrollTo(0, 0); },
   anular: () => ask("Anular la orden", `<label class="field"><span class="lbl">Motivo</span><input id="anu_m"></label>`, async () => {
     const m = V("anu_m"); if (!m) { toast("Escribí el motivo de la anulación."); return false; } return sign(cur(), ["sec", "anu"], { motivo: m }); }, "Anular y firmar"),
+  kgmod: () => { const o = cur(), c = kgConf(o); if (!c) return; if (hayPesadas(o)) { toast("Ya hay pesadas registradas."); return; }
+    const kg = num(V("kgm_kg")), mot = V("kgm_mot");
+    if (!(kg > 0)) { toast("Ingresá la nueva cantidad."); return; }
+    if (kg > c.cap + 1e-6) { toast(`La cantidad no puede superar la capacidad del tanque ${c.t} (${fmt(c.cap, 0)} kg).`); return; }
+    const lines = f37Lines(o.cod, kg); if (!lines.length) { toast("No encuentro la formulación del producto."); return; }
+    ask("Modificar cantidad solicitada", `<p>${fmt(c.kg)} kg → <b class="big">${fmt(kg)} kg</b> · tanque ${esc(c.t)}</p><p class="note">Se recalcula la formulación (alcohol, esencia, agua) para ${fmt(kg)} kg.</p>`,
+      () => sign(o, ["sec", "kgmod", String(kgMods(o).length + 1)], { kg, antes: c.kg, tq: c.t, cap: c.cap, motivo: mot, lines }), "Modificar y firmar"); },
+  kgok: () => { const o = cur(), c = kgConf(o); if (!c) return; const mot = V("kgm_mot");
+    ask("Mantener la cantidad solicitada", `<p>Se mantiene <b>${fmt(c.kg)} kg</b> aunque el tanque ${esc(c.t)} es de ${fmt(c.cap, 0)} kg.</p>`,
+      () => sign(o, ["sec", "kgok", String(Object.keys(o.sec?.kgok || {}).length + 1)], { kg: c.kg, tq: c.t, cap: c.cap, motivo: mot }), "Mantener y firmar"); },
   ver: () => { const chk = VER_ITEMS.map((_, i) => !!document.getElementById("ver_" + i)?.checked); const tara = num(V("ver_tara")), tq = limTq(cur()) || V("ver_tq");
     if (!chk.every(Boolean)) { toast("Marcá todas las verificaciones antes de firmar."); return; }
     if (!tq) { toast("Ingresá el número de tanque."); return; }
-    ask("Firmar verificación inicial", `<p>Tanque ${esc(tq || "—")} · Tara ${fmt(tara)} kg</p>`, () => sign(cur(), ["sec", "ver"], { chk, tq, tara: isNaN(tara) ? null : tara })); },
+    const kc = kgConf(cur(), tq);
+    ask("Firmar verificación inicial", `<p>Tanque ${esc(tq || "—")} · Tara ${fmt(tara)} kg</p>${kc ? `<div class="banner bad">⚠ La cantidad solicitada (${fmt(kc.kg)} kg) supera la capacidad del tanque ${esc(kc.t)} (${fmt(kc.cap, 0)} kg). Podés firmar, pero no se va a poder pesar hasta que el supervisor modifique lo solicitado.</div>` : ""}`, () => sign(cur(), ["sec", "ver"], { chk, tq, tara: isNaN(tara) ? null : tara })); },
   pes: (d) => { const p = d.p.split("."), id = p.join("_"), kg = num(V(id + "_kg")), lote = V(id + "_lt").toUpperCase();
     if (!(kg > 0)) { toast("Ingresá los kg fraccionados."); return; } if (!lote) { toast("Ingresá el lote del insumo."); return; }
     ask("Registrar pesada", `<p><span class="mono">${esc(d.c)}</span> · <b class="big">${fmt(kg, 3)} kg</b> · lote <span class="mono">${esc(lote)}</span></p>`, async () => {
       const ok = await sign(cur(), [...p, "r", rid()], { c: d.c, kg, lote }); if (ok) { [id + "_kg", id + "_lt"].forEach(x => { const el = document.getElementById(x); if (el) el.value = ""; }); } return ok; }); },
   ctl: d => ask("Firmar control", `<p>Confirmás que controlaste las pesadas registradas.</p>`, () => sign(cur(), [...d.p.split("."), "c"], { ok: true })),
-  cie: () => { const o = cur(), h = o.em.v; const neto = +h.lines.reduce((a, l) => a + vals(o.sec?.pes?.[l.k]?.r).reduce((b, e) => b + e.v.kg, 0), 0).toFixed(3);
+  cie: () => { const o = cur(), h = hE(o); const neto = +h.lines.reduce((a, l) => a + vals(o.sec?.pes?.[l.k]?.r).reduce((b, e) => b + e.v.kg, 0), 0).toFixed(3);
     ask("Firmar cierre de elaboración", `<p>Peso neto ${fmt(neto)} kg · rendimiento ${fmt(neto / h.kg * 100, 1)} %</p>`, () => sign(o, ["sec", "cie"], { teo: h.kg, neto, rend: +(neto / h.kg * 100).toFixed(2) })); },
   st: d => { const p = d.p.split("."), obs = V(p.slice(0, -1).join("_") + "_obs"), unP = Math.round(num(V("lle_un")));
     if (p[1] === "lle" && p[2] === "e" && !(unP > 0)) { toast("Completá las unidades producidas antes de finalizar el llenado."); return; }
@@ -1374,7 +1411,7 @@ function onDraft(b, typing) {
 function verTanques() { return ownerEff() || ["planificacion", "supervisor", "calidad", "op_elab", "op_env", "operario"].some(r => myRoles().has(r)); }
 function tqDe(o) { if (!o) return ""; if (o.tipo === "E") return o.sec?.ver?.v.tq || o.em.v.tq || limTq(o) || o.plan?.tq || ""; const e = o.em.v.eid ? S.orders[o.em.v.eid] : S.list.find(x => x.tipo === "E" && x.lote === o.lote); return e ? tqDe(e) : ""; }
 function kgInicial(o) {
-  const s = o.sec || {}; let k = s.cie ? s.cie.v.neto : o.em.v.lines.reduce((a, l) => a + vals(s.pes?.[l.k]?.r).reduce((b, e) => b + e.v.kg, 0), 0);
+  const s = o.sec || {}; let k = s.cie ? s.cie.v.neto : hE(o).lines.reduce((a, l) => a + vals(s.pes?.[l.k]?.r).reduce((b, e) => b + e.v.kg, 0), 0);
   for (const n in (s.caj || {})) { const r = s.caj[n].r || {}; for (const it in r) k += vals(r[it].r).reduce((b, e) => b + e.v.kg, 0); }
   for (const n in (s.aj || {})) { const r = s.aj[n].r || {}; for (const it in r) k += vals(r[it].r).reduce((b, e) => b + e.v.kg, 0); }
   return k;
@@ -1517,7 +1554,7 @@ function tqCard(o, dup) {
    <div class="tqr-pic"><div class="tq-pic">${tankSvg(cf.tipo, pct, +cf.cap, true)}</div></div>
    <div class="tqr-info">
    <div class="tq-h"><div><span class="lbl">Tanque</span><div class="tq-n">${esc(tqDe(o))}</div><div class="note">${esc(TQ_TIPOS[cf.tipo] || "Tipo sin cargar")}${cf.cap ? ` · ${fmt(cf.cap, 0)} kg` : ""}</div></div><span class="chip ${cal[1]}">${cal[0]}</span></div>
-   ${!o.sec?.ver && !o.em.v.tq ? `<div class="banner" style="padding:6px 10px;font-size:13px">Previsto para elaborar ${fmt(o.em.v.kg)} kg (todavía no se pesó).</div>` : ""}
+   ${!o.sec?.ver && !o.em.v.tq ? `<div class="banner" style="padding:6px 10px;font-size:13px">Previsto para elaborar ${fmt(hE(o).kg)} kg (todavía no se pesó).</div>` : ""}
    ${dup ? `<div class="banner warn" style="padding:6px 10px;font-size:13px">Hay más de un lote activo en este tanque. Marcá vacío el que ya no está.</div>` : ""}
    <div><b class="mono">${esc(h.cod)}</b><div class="note">${esc(h.det)}</div><div class="note">Lote <button class="lnk mono" data-act="open" data-id="${esc(o.id)}">${esc(o.lote)}</button> · elaborado ${fd(h.fecha)}${densDe(o) ? ` · ${fmt(densDe(o), 4)} g/mL` : ""}</div></div>
    <div><span class="lbl">Peso actual</span><div class="tq-k num">${fmt(Math.max(t.resto, 0), 1)} kg</div>
@@ -1583,8 +1620,9 @@ function grupo(tipo, fecha, linea) {
 }
 function nextSeq(tipo, fecha, linea) { const g = grupo(tipo, fecha, linea); return g.length ? Math.max(...g.map(o => planOf(o).seq === 999 ? 0 : planOf(o).seq)) + 1 : 1; }
 function pasoE(o) {
-  const s = o.sec || {}, h = o.em.v, ld = lastDic(o);
+  const s = o.sec || {}, h = hE(o), ld = lastDic(o);
   if (s.anu) return ["Anulada", "bad"];
+  if (kgConf(o)) return ["Cantidad supera el tanque · supervisor", "bad"];
   if (!s.ver) return ["Verificación inicial", ""];
   const falta = h.lines.filter(l => !vals(s.pes?.[l.k]?.r).length);
   if (falta.length) return [`Pesadas · falta ${falta.map(l => l.t.toLowerCase()).join(", ")}`, "ac"];
@@ -1627,7 +1665,7 @@ function colaDia(tipo, fecha, linea) {
   return { atr, hoy: grupo(tipo, fecha, linea) };
 }
 function opCard(o, i, primero, planif) {
-  const h = o.em.v, [p, pc] = paso(o), fin = terminadaOp(o), cur = enCurso(o);
+  const h = o.tipo === "E" ? hE(o) : o.em.v, [p, pc] = paso(o), fin = terminadaOp(o), cur = enCurso(o);
   const qty = o.tipo === "E" ? `${fmt(h.kg)} kg` : `${fmt(h.un, 0)} un`;
   const tq = tqDe(o);
   return `<div class="card pc ${cur ? "pc-cur" : primero && !fin ? "pc-next" : ""} ${fin ? "pc-done" : ""}">
@@ -1669,7 +1707,7 @@ function ahora() {
   const env = k => V.filter(o => (planOf(o).linea || "") === k && o.sec?.lle?.i && !o.sec?.lle?.e);
   const proxV = k => colaDia("V", today(), k); const nx = k => { const c = proxV(k); return [...c.atr, ...c.hoy].find(o => !o.sec?.lle?.i); };
   const nxE = (() => { const c = colaDia("E", today()); return [...c.atr, ...c.hoy].find(o => !o.sec?.ver); })();
-  const row = (o, extra = "") => { const [p, pc] = paso(o), h = o.em.v; return `<button class="card now-r" data-act="open" data-id="${esc(o.id)}"><b class="mono">${esc(o.lote)}</b><span>${esc(o.tipo === "E" ? (h.det || "").replace(/^ZZ GRANEL\s*/, "") : `${h.fin} · ${h.det || ""}`)}</span><span class="note">${o.tipo === "E" ? `${fmt(h.kg)} kg` : `${fmt(h.un, 0)} un`}${tqDe(o) ? ` · T${esc(tqDe(o))}` : ""}${extra}</span><span class="chip ${pc}">${esc(p)}</span></button>`; };
+  const row = (o, extra = "") => { const [p, pc] = paso(o), h = o.tipo === "E" ? hE(o) : o.em.v; return `<button class="card now-r" data-act="open" data-id="${esc(o.id)}"><b class="mono">${esc(o.lote)}</b><span>${esc(o.tipo === "E" ? (h.det || "").replace(/^ZZ GRANEL\s*/, "") : `${h.fin} · ${h.det || ""}`)}</span><span class="note">${o.tipo === "E" ? `${fmt(h.kg)} kg` : `${fmt(h.un, 0)} un`}${tqDe(o) ? ` · T${esc(tqDe(o))}` : ""}${extra}</span><span class="chip ${pc}">${esc(p)}</span></button>`; };
   const box = (t, list, vacio, sig) => `<div class="now"><div class="lbl">${t}</div>${list.length ? list.map(o => row(o)).join("") : `<p class="note" style="margin:4px 0">${vacio}</p>`}${sig ? `<div class="note">Sigue: <button class="lnk mono" data-act="open" data-id="${esc(sig.id)}">${esc(sig.lote)}</button> ${esc(sig.tipo === "E" ? sig.cod : sig.em.v.fin)}</div>` : ""}</div>`;
   return `<div class="now-grid">
     ${box("Elaborando ahora", elab, "Ninguna elaboración en curso.", nxE)}
@@ -2375,7 +2413,7 @@ async function orderPdf(o) {
 
   if (o.tipo === "E") {
     kv([["N° de lote", o.lote, { fontStyle: "bold", fontSize: 11 }], ["Estado", estTxt, { fontStyle: "bold" }], ["Vto. lote", h.vto], ["Cód_Alfa", h.cod], ["Detalle", h.det], ["Marca", h.marca],
-      ["Cant. solicitada", fmt(h.kg) + " kg"], ["Fecha de emisión", fd(h.fecha)], ["Tanque N°", tqDe(o) || "—"], ["Recepción Presea", preseaTxt(o)],
+      ["Cant. solicitada", kgMods(o).length ? fmt(hE(o).kg) + " kg (mod.; era " + fmt(h.kg) + ")" : fmt(h.kg) + " kg"], ["Fecha de emisión", fd(h.fecha)], ["Tanque N°", tqDe(o) || "—"], ["Recepción Presea", preseaTxt(o)],
       ["Densidad 15 °C", densDe(o) ? fmt(densDe(o), 4) + " g/mL" : "—"]]);
     firmas([["Emitió", o.em]]);
     if (s.anu) T({ body: [[{ content: "ORDEN ANULADA. Motivo: " + s.anu.v.motivo + " · " + sgt(s.anu), styles: { textColor: C.bad, fontStyle: "bold" } }]] });
@@ -2384,7 +2422,7 @@ async function orderPdf(o) {
       kv([["Tanque N°", s.ver.v.tq || "—"], ["Tara", fmt(s.ver.v.tara) + " kg"]], 2); firmas([["Realizó", s.ver]]); }
     sec(2, "Pesadas · método y formulación");
     const pb = [];
-    h.lines.forEach((l, i) => { const g = s.pes?.[l.k] || {}, rows = vals(g.r), tot = rows.reduce((a, e) => a + e.v.kg, 0);
+    hE(o).lines.forEach((l, i) => { const g = s.pes?.[l.k] || {}, rows = vals(g.r), tot = rows.reduce((a, e) => a + e.v.kg, 0);
       const info = `${i + 1}. ${l.t}\n${l.c}\n${l.d}`, sol = `${fmt(l.q)} kg\n(${fmt(l.pct * 100, 2)} %)\n±5 %: ${fmt(l.q * 0.95)}-${fmt(l.q * 1.05)}`;
       const span = Math.max(rows.length, 1) + 1;
       if (!rows.length) pb.push([{ content: info, rowSpan: span }, { content: sol, rowSpan: span }, "—", "—", "—", "Sin pesar", "—"]);
