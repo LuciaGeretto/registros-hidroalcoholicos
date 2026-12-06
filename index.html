@@ -193,6 +193,9 @@ table.fit th,table.fit td{white-space:nowrap;padding-right:22px}
 @media (max-width:1000px){.tq-row{grid-template-columns:120px minmax(0,1fr)}.tqr-mov{grid-column:1/-1}}
 .tq{padding:16px;display:grid;gap:12px;min-width:0}
 .tq-h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.ibc-g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.ibc-c{padding:12px;display:flex;flex-direction:column;gap:8px}.ibc{width:100%;max-width:200px;align-self:center}.alct{width:100%;max-width:640px;display:block;margin:0 auto}
+@media (max-width:900px){.ibc-g{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:600px){.ibc-g{gap:8px}.ibc-c{padding:8px}.ibc-c .kv{grid-template-columns:1fr!important}.ibc-c .tq-h{flex-direction:column;gap:4px}}
 .tq-n{font-family:var(--f-mono);font-size:34px;font-weight:600;line-height:1}
 .tq-k{font-family:var(--f-mono);font-size:26px;font-weight:600}
 .meter{height:10px;border-radius:99px;background:var(--sunk);border:1px solid var(--line);overflow:hidden;margin-top:6px}
@@ -523,7 +526,7 @@ async function boot() {
   S.db.doc("cfg/roles").onSnapshot(s => { S.roles = (s.exists && s.data().r) || {}; if (!S.landed) { S.landed = true; const m = myRoles();
       if (S.view.s === "list" && !m.has("supervisor")) { if (m.has("planificacion")) S.view.s = "plan"; else if (m.has("op_elab") || m.has("op_env") || m.has("operario")) S.view.s = "midia"; } } render(); }, () => { });
   S.db.doc("cfg/tanques").onSnapshot(s => { S.tqcfg = (s.exists && s.data().t) || {}; render(); }, () => { });
-  S.db.collection("alcohol").orderBy("creado", "desc").limit(400).onSnapshot(s => { S.alcList = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => { });
+  S.db.collection("alcohol").orderBy("creado", "desc").limit(3000).onSnapshot(s => { S.alcList = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => { });
   S.db.doc("cfg/sistema").onSnapshot(s => { S.sistema = s.exists ? s.data() : {}; render(); }, () => { });
   if (window.STANDALONE) S.db.doc("cfg/sharepoint").onSnapshot(s => { const first = !S.spcfg; S.spcfg = s.exists ? s.data() : {}; if (first && typeof spAuto === "function") spAuto(); render(); }, () => { });
   S.db.doc("cfg/equipos").onSnapshot(s => { S.eqcfg = s.exists ? s.data() : null; render(); }, () => { });
@@ -566,7 +569,7 @@ function topBar() {
   const item = (s, t, on) => `<button class="nav-i ${on ? "on" : ""}" data-act="go" data-s="${s}">${t}</button>`;
   const nav = `<nav class="nav" aria-label="Secciones">${item("list", lblOrdenes(), v === "list" || v === "order" || v === "new37" || v === "new41")}
     ${esOp() ? item("midia", lblMiDia(), v === "midia") : ""}${verPlan() ? item("plan", "Planificación", v === "plan") : ""}
-    ${verTanques() ? item("tanques", "Tanques", v === "tanques") : ""}${verEquipos() ? item("equipos", "Equipos", v === "equipos") : ""}${verDatos() ? item("datos", "Datos maestros", v === "datos") : ""}${ownerEff() ? item("users", "Usuarios y roles", v === "users") : ""}</nav>`;
+    ${verTanques() ? item("tanques", "Tanques", v === "tanques") : ""}${verStock() ? item("stock", "Stock agua y alcohol", v === "stock") : ""}${verEquipos() ? item("equipos", "Equipos", v === "equipos") : ""}${verDatos() ? item("datos", "Datos maestros", v === "datos") : ""}${ownerEff() ? item("users", "Usuarios y roles", v === "users") : ""}</nav>`;
   return `${S.menu ? `<div class="scrim" data-act="menu"></div>` : ""}
   <aside class="side ${S.menu ? "open" : ""}"><div class="side-in">
     <div class="brand"><b>Registros Hidroalcohólicos</b><small>P08 · Form 37 Elaboración<br>P08 · Form 41 Envasado</small></div>
@@ -593,6 +596,7 @@ function body() {
   const v = S.view.s;
   if (v === "users") return pre + usersView();
   if (v === "tanques") return pre + tanquesView();
+  if (v === "stock") return pre + stockView();
   if (v === "equipos") return pre + equiposView();
   if (esLineaOp() && !lineaHoy() && (v === "midia" || v === "list")) return pre + lineaPickView();
   if (v === "midia") return pre + miDiaView();
@@ -959,7 +963,7 @@ function pesLine(o, l, i, L, base = ["sec", "pes", l.k], titulo) {
    ${rows.length ? `<div class="tw"><table><thead><tr><th class="r">Fraccionado (kg)</th><th>Lote insumo</th><th>Fecha / hora</th><th>Realizó</th><th>Firma</th></tr></thead><tbody>
      ${rows.map(e => { want(e.f.by); const vs = S.ver[e.f.id]; return `<tr><td class="r num">${fmt(e.v.kg, 3)}</td><td class="mono">${esc(e.v.lote)}</td><td class="num">${fdt(e.f.at)}</td><td>${esc(who(e.f))}</td><td>${vs === "ok" ? '<span class="dev-ok">verificada</span>' : vs === "bad" ? '<span class="dev-bad">⚠ no coincide</span>' : ""}</td></tr>`; }).join("")}</tbody></table></div>` : ""}
    ${L && can("operario") && !g.c ? `<div class="row"><label class="field"><span class="lbl">Cantidad fraccionada (kg)</span><input id="${id}_kg" inputmode="decimal"></label>
-     <label class="field"><span class="lbl">Lote del insumo</span><input id="${id}_lt" class="mono" autocapitalize="characters"></label>
+     ${loteAuto(l.c) || l.c === AGUA_COD || l.c === "ALCKG" ? loteCampo(id + "_lt", l.c, "Lote del insumo") : `<label class="field"><span class="lbl">Lote del insumo</span><input id="${id}_lt" class="mono" autocapitalize="characters"></label>`}
      <button class="pri" data-act="pes" data-p="${base.join(".")}" data-c="${esc(l.c)}">Registrar pesada</button></div>
      ${rows.length ? `<p class="note">Si usaste más de un lote del mismo insumo, registrá una pesada por lote.</p>` : ""}` : ""}
    ${g.c ? sigLine(g.c, "Controló") : ctlOk ? `<div class="bar"><span class="note">Control de un segundo responsable.</span><button class="sp" data-act="ctl" data-p="${base.join(".")}">Firmar control</button></div>`
@@ -1256,7 +1260,7 @@ const ACT = {
     if (!tq) { toast("Ingresá el número de tanque."); return; }
     const kc = kgConf(cur(), tq);
     ask("Firmar verificación inicial", `<p>Tanque ${esc(tq || "—")} · Tara ${fmt(tara)} kg</p>${kc ? `<div class="banner bad">⚠ La cantidad solicitada (${fmt(kc.kg)} kg) supera la capacidad del tanque ${esc(kc.t)} (${fmt(kc.cap, 0)} kg). Podés firmar, pero no se va a poder pesar hasta que el supervisor modifique lo solicitado.</div>` : ""}`, () => sign(cur(), ["sec", "ver"], { chk, tq, tara: isNaN(tara) ? null : tara })); },
-  pes: (d) => { const p = d.p.split("."), id = p.join("_"), kg = num(V(id + "_kg")), lote = V(id + "_lt").toUpperCase();
+  pes: (d) => { const p = d.p.split("."), id = p.join("_"), kg = num(V(id + "_kg")), lote = loteDe(id + "_lt", d.c);
     if (!(kg > 0)) { toast("Ingresá los kg fraccionados."); return; } if (!lote) { toast("Ingresá el lote del insumo."); return; }
     ask("Registrar pesada", `<p><span class="mono">${esc(d.c)}</span> · <b class="big">${fmt(kg, 3)} kg</b> · lote <span class="mono">${esc(lote)}</span></p>`, async () => {
       const ok = await sign(cur(), [...p, "r", rid()], { c: d.c, kg, lote }); if (ok) { [id + "_kg", id + "_lt"].forEach(x => { const el = document.getElementById(x); if (el) el.value = ""; }); } return ok; }); },
@@ -2042,7 +2046,7 @@ function limN(e) {
   if (!e) return null;
   if (e.f) return { v: e.v, f: e.f, fe: e.f, done: true };
   if (!e.i?.f) return null;
-  const v = { eqs: e.i.v.eqs || [], fecha: ymdOf(e.i.f.at), ini: hmOf(e.i.f.at), fin: e.e ? hmOf(e.e.f.at) : "", kg: e.e?.v.kg, cod: e.e?.v.cod, lote: e.e?.v.lote || "", obs: e.e?.v.obs || "" };
+  const v = { eqs: e.i.v.eqs || [], fecha: ymdOf(e.i.f.at), ini: hmOf(e.i.f.at), fin: e.e ? hmOf(e.e.f.at) : "", kg: e.e?.v.kg, cod: e.e?.v.cod, lote: e.e?.v.lote || "", obs: e.e?.v.obs || "", ast: !!e.e?.v.ast };
   return { v, f: e.i.f, fe: e.e?.f || null, done: !!e.e?.f };
 }
 // tanque cargado en la limpieza del tanque de esta orden (la última)
@@ -2097,7 +2101,7 @@ function eqEventos() {
       const b = s.limtb ? [...new Set(Object.values(s.limtb).flatMap(x => limN(x)?.v.eqs || []))] : []; const bs = b.length ? b : [filtroElabDef()].filter(Boolean);
       bs.forEach(eq => ev.push({ eq, k: "uso", op: `Limpieza de ${minus(eqName(t))} con la bomba`, o, tqLim: t, prod: "", lote: "", ini: new Date(`${N.v.fecha}T${N.v.ini}`).toISOString(), fin: new Date(`${N.v.fecha}T${N.v.fin}`).toISOString(), by: N.f, obs: `Con el producto que tenía el ${eqName(t).toLowerCase()}` })); });
     limKeys(o).forEach(key => Object.entries(s[key] || {}).forEach(([n, raw]) => { const N = limN(raw); if (!N?.done) return; const e = { v: N.v, f: N.f }, ok = s[key + "ok"]?.[n];
-      (e.v.eqs || []).forEach(eq => ev.push({ eq, k: "lim", op: limOp(o, key, [eq]), o, key, n, e, ok, prod: "", lote: o.lote, ini: e.v.fecha + "T" + e.v.ini, fin: e.v.fecha + "T" + e.v.fin, t: limT(e.v), by: e.f, obs: [e.v.kg > 0 ? `${fmt(e.v.kg, 1)} kg alcohol${e.v.lote ? " lote " + e.v.lote : ""}` : "Sin alcohol", ok ? "aprobada" : "sin aprobar", e.v.obs].filter(Boolean).join(" · ") })); }));
+      (e.v.eqs || []).forEach(eq => ev.push({ eq, k: "lim", op: limOp(o, key, [eq]), o, key, n, e, ok, prod: "", lote: o.lote, ini: e.v.fecha + "T" + e.v.ini, fin: e.v.fecha + "T" + e.v.fin, t: limT(e.v), by: e.f, obs: [e.v.kg > 0 ? `${fmt(e.v.kg, 1)} kg alcohol${e.v.ast ? " *" : ""}${e.v.lote ? " lote " + e.v.lote : ""}` : "Sin alcohol", e.v.ast ? "* mismo aroma" : "", ok ? "aprobada" : "sin aprobar", e.v.obs].filter(Boolean).join(" · ") })); }));
   });
   const ts = x => x.t || new Date(x.ini).getTime();
   ev.forEach(x => x.ts = ts(x)); ev.sort((a, b) => a.ts - b.ts);
@@ -2132,6 +2136,9 @@ function eqEstado(id) {
 }
 function addDias(ymd, n) { const d = new Date(ymd + "T12:00:00"); d.setDate(d.getDate() + n); return ymdOf(d.toISOString()); }
 
+// limpieza del tanque (o de la bomba después del tanque) cuando lo que tenía es el mismo aroma que se va a elaborar: se registra con * y no consume alcohol
+function mismoAroma(o, key, v) { if (key !== "limt" && key !== "limtb") return false; const t = key === "limt" ? (v.eqs || [])[0] : Object.values(o.sec?.limt || {}).map(x => limN(x)?.v.eqs || []).flat().find(q => q.startsWith("T"));
+  if (!t) return false; const st = new Date(`${v.fecha}T${v.ini || "00:00"}`).getTime(), a = aromaPrevio(t, st), b = aromaOrden(o); return !!a && !!b && a.toLowerCase() === b.toLowerCase(); }
 /* ---------- bloque de limpieza dentro de las órdenes ---------- */
 // key: "limt" (tanque antes de elaborar) · "lim" (filtro / línea al terminar)
 function limBlock(o, L, key, opts) {
@@ -2145,12 +2152,13 @@ function limBlock(o, L, key, opts) {
       const mins = clockMin(new Date().toISOString()) - clockMin(N.f.at);
       html += `<div class="line"><div class="kv"><div><span class="lbl">Equipo</span><b>${esc(v.eqs.map(eqName).join(", "))}</b></div><div><span class="lbl">Inicio</span><b class="num">${fd(v.fecha)} ${esc(v.ini)}</b></div><div><span class="lbl">En curso</span><b class="num">${fmt(mins, 0)} min</b></div></div>${sigLine(raw.i, "Inicio")}
         ${puede ? `<div class="row" style="align-items:flex-end"><label class="field" style="flex:0 1 190px"><span class="lbl">Alcohol usado (kg)</span><input id="${id("kg")}" data-keep="1" inputmode="decimal" placeholder="0,0"></label>
-          <label class="field" style="flex:0 1 190px"><span class="lbl">Lote del alcohol</span><input id="${id("lt")}" data-keep="1" placeholder="Lote"></label>
+          ${loteCampo(id("lt"), "ALCKG", "Lote del alcohol", "flex:0 1 190px")}
+          <label class="check" style="flex:2 1 230px;border:0;justify-content:flex-start;gap:8px" title="Se registra igual por ANMAT, pero no descuenta alcohol del stock"><input type="checkbox" id="${id("ast")}" ${mismoAroma(o, key, v) ? "checked" : ""} style="width:22px;min-height:22px"><span>* Mismo aroma (no se usó alcohol)</span></label>
           <label class="field" style="flex:3 1 240px"><span class="lbl">Observación (opcional)</span><input id="${id("obs")}" placeholder="Ej.: limpieza de cañería y bomba"></label>
           <button class="pri" data-act="limfin" data-k="${key}" data-n="${n}">Finalizar limpieza</button></div>
           <p class="note" style="margin:0">La hora de fin se toma al firmar. El alcohol pasa solo a la planilla semanal (Form 302). Si no usaste alcohol, poné 0.</p>` : pend("Limpieza en curso.")}</div>`;
       return; }
-    html += `<div class="line"><div class="kv"><div><span class="lbl">Equipo</span><b>${esc(v.eqs.map(eqName).join(", "))}</b></div><div><span class="lbl">Fecha</span><b>${fd(v.fecha)}</b></div><div><span class="lbl">Horario</span><b class="num">${esc(v.ini)} a ${esc(v.fin)}</b></div><div><span class="lbl">Alcohol (${esc(v.cod || alcCod())})</span><b class="num">${fmt(v.kg || 0, 1)} kg${v.lote ? ` · lote ${esc(v.lote)}` : ""}</b></div><div><span class="lbl">Vence</span><b>${fd(addDias(v.fecha, LIM_VENCE_DIAS))}</b></div></div>
+    html += `<div class="line"><div class="kv"><div><span class="lbl">Equipo</span><b>${esc(v.eqs.map(eqName).join(", "))}</b></div><div><span class="lbl">Fecha</span><b>${fd(v.fecha)}</b></div><div><span class="lbl">Horario</span><b class="num">${esc(v.ini)} a ${esc(v.fin)}</b></div><div><span class="lbl">Alcohol (${esc(v.cod || alcCod())})</span><b class="num">${fmt(v.kg || 0, 1)} kg${v.ast ? " *" : ""}${v.lote ? ` · lote ${esc(v.lote)}` : ""}</b>${v.ast ? `<span class="note">* mismo aroma: no descuenta del stock</span>` : ""}</div><div><span class="lbl">Vence</span><b>${fd(addDias(v.fecha, LIM_VENCE_DIAS))}</b></div></div>
       ${v.obs ? `<p class="note">Obs.: ${esc(v.obs)}</p>` : ""}${raw.f ? sigLine(raw, "Limpió") : sigLine(raw.i, "Inicio") + sigLine(raw.e, "Fin")}
       ${ok ? sigLine(ok, "Aprobó (Supervisor)") : L && can("supervisor") ? `<div class="bar"><span class="note">Falta la aprobación del supervisor.</span><button class="sp" data-act="limok" data-id="${esc(o.id)}" data-k="${key}" data-n="${n}">Aprobar limpieza</button></div>` : `<p class="note">Pendiente de aprobación del supervisor.</p>`}</div>`;
   });
@@ -2194,11 +2202,11 @@ Object.assign(ACT, {
       async () => { const ok = await sign(o, ["sec", key, n, "i"], { eqs }); if (ok && S.limMas) delete S.limMas[o.id + key]; return ok; });
   },
   limfin: d => {
-    const o = cur(), key = d.k, id = x => `lim_${key}_${x}`, kgS = V(id("kg")), kg = kgS === "" ? NaN : num(kgS), obs = V(id("obs")), lote = V(id("lt")).toUpperCase();
+    const o = cur(), key = d.k, id = x => `lim_${key}_${x}`, kgS = V(id("kg")), kg = kgS === "" ? NaN : num(kgS), obs = V(id("obs")), lote = loteDe(id("lt"), "ALCKG");
     if (!(kg >= 0)) { toast("Ingresá los kg de alcohol (0 si no usaste)."); return; }
     if (kg > 0 && !lote) { toast("Ingresá el lote del alcohol que usaste."); return; }
-    const v = { kg: +kg.toFixed(1), cod: alcCod(), lote, obs };
-    ask("Finalizar limpieza", `<p>Fin: <b>${hmOf(new Date().toISOString())}</b> · ${fmt(v.kg, 1)} kg de alcohol${lote ? " · lote " + esc(lote) : ""}</p>`, () => sign(o, ["sec", key, d.n, "e"], v));
+    const ast = !!document.getElementById(id("ast"))?.checked, v = { kg: +kg.toFixed(1), cod: alcCod(), lote, obs, ...(ast ? { ast: true } : {}) };
+    ask("Finalizar limpieza", `<p>Fin: <b>${hmOf(new Date().toISOString())}</b> · ${fmt(v.kg, 1)} kg de alcohol${ast ? " *" : ""}${lote ? " · lote " + esc(lote) : ""}</p>${ast ? `<p class="note">* Mismo aroma: queda registrada pero no descuenta alcohol del stock.</p>` : ""}`, () => sign(o, ["sec", key, d.n, "e"], v));
   },
 });
 
@@ -2273,7 +2281,7 @@ function alcRows(desde, hasta) {
     const N = limN(e); if (!N?.done) return; const v = N.v; e = { v, f: N.fe || N.f }; if (!(v.kg > 0) || v.fecha < desde || v.fecha > hasta) return;
     const eqs = (v.eqs || []).map(eqName), ar = o.tipo === "E" ? "Elaboración" : "Envasado" + (planOf(o).linea ? " · " + LINEAS[planOf(o).linea] : "");
     const st0 = new Date(`${v.fecha}T${v.ini || "00:00"}`).getTime(), arom = [...new Set((v.eqs || []).map(q => aromaPrevio(q, st0)).filter(Boolean))].join(" / ");
-    out.push({ fecha: v.fecha, cod: v.cod || alcCod(), lote: v.lote || "", aroma: arom, sol: whoW(e.f), uso: limOp(o, key, v.eqs || [], key === "limt" || key === "limtb" ? lotePrevio((v.eqs || [])[0], st0) : o.lote), sector: ar, kg: v.kg, obs: [`Lote ${o.lote}`, `${v.ini}–${v.fin}`, v.obs, o.sec?.[key + "ok"]?.[n] ? "aprobó " + whoW(o.sec[key + "ok"][n].f) : "sin aprobar"].filter(Boolean).join(" · "), o, t: limT(v), ap: o.sec?.[key + "ok"]?.[n] || null, apAct: { id: o.id, k: key, n } });
+    out.push({ fecha: v.fecha, cod: v.cod || alcCod(), lote: v.lote || "", aroma: arom, sol: whoW(e.f), uso: limOp(o, key, v.eqs || [], key === "limt" || key === "limtb" ? lotePrevio((v.eqs || [])[0], st0) : o.lote) + (v.ast ? " *" : ""), ast: !!v.ast, sector: ar, kg: v.kg, obs: [`Lote ${o.lote}`, `${v.ini}–${v.fin}`, v.obs, o.sec?.[key + "ok"]?.[n] ? "aprobó " + whoW(o.sec[key + "ok"][n].f) : "sin aprobar"].filter(Boolean).join(" · "), o, t: limT(v), ap: o.sec?.[key + "ok"]?.[n] || null, apAct: { id: o.id, k: key, n } });
   })); });
   (S.alcList || []).forEach(a => { const r = a.reg; if (!r?.f) return; const fe = ymdOf(r.f.at); if (fe < desde || fe > hasta) return;
     out.push({ fecha: fe, cod: r.v.cod || alcCod(), lote: r.v.lote || "", sol: whoW(r.f), uso: r.v.uso, sector: r.v.sector, kg: r.v.kg, obs: [hmOf(r.f.at), r.v.obs, a.ok ? "aprobó " + whoW(a.ok.f) : "sin aprobar"].filter(Boolean).join(" · "), man: a, t: new Date(r.f.at).getTime(), ap: a.ok || null }); });
@@ -2290,18 +2298,18 @@ function alcView() {
       <div class="row" style="align-items:flex-end"><label class="field" style="flex:3 1 260px"><span class="lbl">Uso</span><input id="al_uso" list="dl_aluso" placeholder="Ej.: limpieza de máquina de aceites"><datalist id="dl_aluso">${ALC_USOS.map(u => `<option value="${esc(u)}">`).join("")}</datalist></label>
         <label class="field" style="flex:2 1 220px"><span class="lbl">Sector</span><input id="al_sec" list="dl_alsec" placeholder="Ej.: Fraccionamiento de aceites"><datalist id="dl_alsec">${ALC_SECTORES.map(u => `<option value="${esc(u)}">`).join("")}</datalist></label>
         <label class="field" style="flex:0 1 170px"><span class="lbl">Cantidad pesada (kg)</span><input id="al_kg" inputmode="decimal" placeholder="0,0"></label>
-        <label class="field" style="flex:0 1 170px"><span class="lbl">Lote del alcohol</span><input id="al_lt" placeholder="Lote"></label></div>
+        ${loteCampo("al_lt", "ALCKG", "Lote del alcohol", "flex:0 1 170px")}</div>
       <div class="row" style="align-items:flex-end"><label class="field" style="flex:3 1 260px"><span class="lbl">Observación (opcional)</span><input id="al_obs" placeholder="Dato útil para la trazabilidad"></label>
         <button class="pri" data-act="alcfirma">Firmar</button></div>
       <p class="note" style="margin:0">La fecha y la hora se toman al firmar. Queda a nombre de quien firma y después la aprueba el supervisor.</p></div>` : ""}
     ${rows.length ? `<div class="tw card"><table><thead><tr><th>Fecha</th><th>Cod_Alfa</th><th>Lote</th><th>Solicitó</th><th>Uso</th><th>Aroma</th><th>Sector</th><th class="r">Cantidad pesada (kg)</th><th>Observación</th><th>Autorizó</th></tr></thead><tbody>
-      ${rows.map(r => `<tr><td class="num">${fd(r.fecha)}</td><td class="mono">${esc(r.cod)}</td><td class="mono">${esc(r.lote || "—")}</td><td>${esc(r.sol)}</td><td>${esc(r.uso)}${r.man ? ` <span class="chip">Manual</span>` : ""}</td><td>${esc(r.aroma || "—")}</td><td>${esc(r.sector)}</td><td class="r num">${fmt(r.kg, 1)}</td><td class="note">${esc(r.obs)}</td><td>${apr(r)}</td></tr>`).join("")}
+      ${rows.map(r => `<tr><td class="num">${fd(r.fecha)}</td><td class="mono">${esc(r.cod)}</td><td class="mono">${esc(r.lote || "—")}</td><td>${esc(r.sol)}</td><td>${esc(r.uso)}${r.man ? ` <span class="chip">Manual</span>` : ""}</td><td>${esc(r.aroma || "—")}</td><td>${esc(r.sector)}</td><td class="r num">${fmt(r.kg, 1)}${r.ast ? " *" : ""}</td><td class="note">${esc(r.obs)}</td><td>${apr(r)}</td></tr>`).join("")}
       <tr><td colspan="7"><b>Total de la semana</b></td><td class="r num"><b>${fmt(tot, 1)}</b></td><td colspan="2"></td></tr></tbody></table></div>` : `<div class="card empty">No hay utilización de alcohol registrada esta semana.</div>`}`;
 }
 Object.assign(ACT, {
   alcnew: () => { S.alcNew = !S.alcNew; render(); },
   alcfirma: () => {
-    const uso = V("al_uso"), sector = V("al_sec"), kg = num(V("al_kg")), obs = V("al_obs"), lote = V("al_lt").toUpperCase();
+    const uso = V("al_uso"), sector = V("al_sec"), kg = num(V("al_kg")), obs = V("al_obs"), lote = loteDe("al_lt", "ALCKG");
     if (!lote) { toast("Ingresá el lote del alcohol."); return; }
     if (!uso) { toast("Indicá para qué se usó el alcohol."); return; } if (!sector) { toast("Indicá el sector."); return; } if (!(kg > 0)) { toast("Ingresá los kg pesados."); return; }
     const id = "A" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), v = { uso, sector, kg: +kg.toFixed(1), cod: alcCod(), lote, obs };
@@ -2364,6 +2372,236 @@ Object.assign(ACT, {
 });
 document.addEventListener("input", e => { const b = e.target; if (b.dataset?.eqd == null || !S.eqd) return; S.eqDirty = true; if (b.dataset.eqd === "alc") S.alcd = b.value; else S.eqd[+b.dataset.eqd][b.dataset.f] = b.value; });
 document.addEventListener("change", e => { const b = e.target; if (b.dataset?.eqd == null || !S.eqd) return; S.eqDirty = true; if (b.dataset.eqd === "alc") S.alcd = b.value; else S.eqd[+b.dataset.eqd][b.dataset.f] = b.value; });
+/* P13 Form 51 · hoja Tk 30m3: graduación del tanque de alcohol (Y mm → litros), 1 mm por posición */
+const ALC_TABLA = [0,10,12,14,16,18,21,23,26,29,32,35,38,41,44,47,51,54,58,61,65,68,72,76,80,84,88,92,96,100,105,109,113,118,122,127,131,136,141,146,150,155,160,165,170,175,180,185,191,196,201,207,212,217,223,228,234,240,245,251,257,263,268,274,280,286,292,298,304,310,317,323,329,335,342,348,354,361,367,374,380,387,394,400,407,414,420,427,434,441,448,455,462,469,476,483,490,497,504,512,519,526,533,541,548,556,563,570,578,586,593,601,608,616,624,631,639,647,655,663,670,678,686,694,702,710,718,726,735,743,751,759,767,776,784,792,801,809,817,826,834,843,851,860,868,877,885,894,903,911,920,929,938,946,955,964,973,982,991,1000,1009,1018,1027,1036,1045,1054,1063,1072,1082,1091,1100,1109,1119,1128,1137,1147,1156,1165,1175,1184,1194,1203,1213,1222,1232,1241,1251,1261,1270,1280,1290,1300,1309,1319,1329,1339,1349,1358,1368,1378,1388,1398,1408,1418,1428,1438,1448,1458,1468,1479,1489,1499,1509,1519,1530,1540,1550,1561,1571,1581,1592,1602,1612,1623,1633,1644,1654,1665,1675,1686,1696,1707,1718,1728,1739,1750,1760,1771,1782,1793,1803,1814,1825,1836,1847,1858,1869,1879,1890,1901,1912,1923,1934,1945,1956,1968,1979,1990,2001,2012,2023,2034,2046,2057,2068,2079,2091,2102,2113,2125,2136,2147,2159,2170,2182,2193,2205,2216,2228,2239,2251,2262,2274,2285,2297,2309,2320,2332,2344,2355,2367,2379,2390,2402,2414,2426,2438,2450,2461,2473,2485,2497,2509,2521,2533,2545,2557,2569,2581,2593,2605,2617,2629,2641,2653,2666,2678,2690,2702,2714,2727,2739,2751,2763,2776,2788,2800,2813,2825,2837,2850,2862,2875,2887,2899,2912,2924,2937,2949,2962,2974,2987,3000,3012,3025,3037,3050,3063,3075,3088,3101,3113,3126,3139,3152,3164,3177,3190,3203,3216,3229,3241,3254,3267,3280,3293,3306,3319,3332,3345,3358,3371,3384,3397,3410,3423,3436,3449,3462,3476,3489,3502,3515,3528,3541,3555,3568,3581,3594,3608,3621,3634,3647,3661,3674,3688,3701,3714,3728,3741,3754,3768,3781,3795,3808,3822,3835,3849,3862,3876,3889,3903,3917,3930,3944,3957,3971,3985,3998,4012,4026,4039,4053,4067,4081,4094,4108,4122,4136,4149,4163,4177,4191,4205,4219,4233,4246,4260,4274,4288,4302,4316,4330,4344,4358,4372,4386,4400,4414,4428,4442,4456,4470,4485,4499,4513,4527,4541,4555,4569,4584,4598,4612,4626,4640,4655,4669,4683,4698,4712,4726,4740,4755,4769,4783,4798,4812,4827,4841,4855,4870,4884,4899,4913,4928,4942,4957,4971,4986,5000,5015,5029,5044,5058,5073,5087,5102,5117,5131,5146,5161,5175,5190,5205,5219,5234,5249,5263,5278,5293,5308,5322,5337,5352,5367,5382,5396,5411,5426,5441,5456,5471,5486,5500,5515,5530,5545,5560,5575,5590,5605,5620,5635,5650,5665,5680,5695,5710,5725,5740,5755,5770,5785,5800,5816,5831,5846,5861,5876,5891,5906,5922,5937,5952,5967,5982,5998,6013,6028,6043,6059,6074,6089,6104,6120,6135,6150,6166,6181,6196,6212,6227,6242,6258,6273,6289,6304,6319,6335,6350,6366,6381,6397,6412,6428,6443,6459,6474,6490,6505,6521,6536,6552,6567,6583,6599,6614,6630,6645,6661,6677,6692,6708,6724,6739,6755,6771,6786,6802,6818,6833,6849,6865,6881,6896,6912,6928,6944,6959,6975,6991,7007,7023,7039,7054,7070,7086,7102,7118,7134,7150,7165,7181,7197,7213,7229,7245,7261,7277,7293,7309,7325,7341,7357,7373,7389,7405,7421,7437,7453,7469,7485,7501,7517,7533,7549,7565,7581,7598,7614,7630,7646,7662,7678,7694,7710,7727,7743,7759,7775,7791,7808,7824,7840,7856,7872,7889,7905,7921,7937,7954,7970,7986,8003,8019,8035,8051,8068,8084,8100,8117,8133,8149,8166,8182,8199,8215,8231,8248,8264,8281,8297,8313,8330,8346,8363,8379,8396,8412,8429,8445,8462,8478,8495,8511,8528,8544,8561,8577,8594,8610,8627,8643,8660,8676,8693,8710,8726,8743,8759,8776,8793,8809,8826,8842,8859,8876,8892,8909,8926,8942,8959,8976,8992,9009,9026,9043,9059,9076,9093,9109,9126,9143,9160,9176,9193,9210,9227,9243,9260,9277,9294,9311,9327,9344,9361,9378,9395,9412,9428,9445,9462,9479,9496,9513,9530,9546,9563,9580,9597,9614,9631,9648,9665,9682,9699,9716,9732,9749,9766,9783,9800,9817,9834,9851,9868,9885,9902,9919,9936,9953,9970,9987,10004,10021,10038,10055,10072,10089,10106,10124,10141,10158,10175,10192,10209,10226,10243,10260,10277,10294,10311,10329,10346,10363,10380,10397,10414,10431,10449,10466,10483,10500,10517,10534,10552,10569,10586,10603,10620,10637,10655,10672,10689,10706,10724,10741,10758,10775,10792,10810,10827,10844,10861,10879,10896,10913,10931,10948,10965,10982,11000,11017,11034,11052,11069,11086,11103,11121,11138,11155,11173,11190,11207,11225,11242,11259,11277,11294,11312,11329,11346,11364,11381,11398,11416,11433,11451,11468,11485,11503,11520,11538,11555,11572,11590,11607,11625,11642,11660,11677,11694,11712,11729,11747,11764,11782,11799,11817,11834,11852,11869,11887,11904,11921,11939,11956,11974,11991,12009,12026,12044,12061,12079,12097,12114,12132,12149,12167,12184,12202,12219,12237,12254,12272,12289,12307,12325,12342,12360,12377,12395,12412,12430,12447,12465,12483,12500,12518,12535,12553,12571,12588,12606,12623,12641,12659,12676,12694,12711,12729,12747,12764,12782,12800,12817,12835,12852,12870,12888,12905,12923,12941,12958,12976,12994,13011,13029,13047,13064,13082,13100,13117,13135,13153,13170,13188,13206,13223,13241,13259,13276,13294,13312,13330,13347,13365,13383,13400,13418,13436,13454,13471,13489,13507,13524,13542,13560,13578,13595,13613,13631,13648,13666,13684,13702,13719,13737,13755,13773,13790,13808,13826,13844,13861,13879,13897,13915,13932,13950,13968,13986,14003,14021,14039,14057,14075,14092,14110,14128,14146,14163,14181,14199,14217,14235,14252,14270,14288,14306,14323,14341,14359,14377,14395,14412,14430,14448,14466,14484,14501,14519,14537,14555,14573,14590,14608,14626,14644,14662,14679,14697,14715,14733,14751,14769,14786,14804,14822,14840,14858,14875,14893,14911,14929,14947,14965,14982,15000,15018,15036,15054,15071,15089,15107,15125,15143,15161,15178,15196,15214,15232,15250,15268,15285,15303,15321,15339,15357,15375,15392,15410,15428,15446,15464,15482,15499,15517,15535,15553,15571,15589,15606,15624,15642,15660,15678,15696,15713,15731,15749,15767,15785,15803,15820,15838,15856,15874,15892,15910,15927,15945,15963,15981,15999,16017,16034,16052,16070,16088,16106,16124,16141,16159,16177,16195,16213,16231,16248,16266,16284,16302,16320,16338,16355,16373,16391,16409,16427,16445,16462,16480,16498,16516,16534,16551,16569,16587,16605,16623,16641,16658,16676,16694,16712,16730,16747,16765,16783,16801,16819,16836,16854,16872,16890,16908,16926,16943,16961,16979,16997,17015,17032,17050,17068,17086,17103,17121,17139,17157,17175,17192,17210,17228,17246,17264,17281,17299,17317,17335,17352,17370,17388,17406,17424,17441,17459,17477,17495,17512,17530,17548,17566,17583,17601,17619,17637,17654,17672,17690,17708,17725,17743,17761,17779,17796,17814,17832,17849,17867,17885,17903,17920,17938,17956,17974,17991,18009,18027,18044,18062,18080,18097,18115,18133,18151,18168,18186,18204,18221,18239,18257,18274,18292,18310,18327,18345,18363,18380,18398,18416,18433,18451,18469,18486,18504,18522,18539,18557,18575,18592,18610,18628,18645,18663,18680,18698,18716,18733,18751,18769,18786,18804,18821,18839,18857,18874,18892,18909,18927,18945,18962,18980,18997,19015,19032,19050,19068,19085,19103,19120,19138,19155,19173,19190,19208,19226,19243,19261,19278,19296,19313,19331,19348,19366,19383,19401,19418,19436,19453,19471,19488,19506,19523,19541,19558,19576,19593,19611,19628,19646,19663,19681,19698,19715,19733,19750,19768,19785,19803,19820,19838,19855,19872,19890,19907,19925,19942,19959,19977,19994,20012,20029,20046,20064,20081,20098,20116,20133,20151,20168,20185,20203,20220,20237,20255,20272,20289,20307,20324,20341,20359,20376,20393,20411,20428,20445,20462,20480,20497,20514,20532,20549,20566,20583,20601,20618,20635,20652,20670,20687,20704,20721,20738,20756,20773,20790,20807,20824,20842,20859,20876,20893,20910,20928,20945,20962,20979,20996,21013,21031,21048,21065,21082,21099,21116,21133,21150,21168,21185,21202,21219,21236,21253,21270,21287,21304,21321,21338,21355,21372,21389,21406,21424,21441,21458,21475,21492,21509,21526,21543,21560,21577,21594,21611,21628,21644,21661,21678,21695,21712,21729,21746,21763,21780,21797,21814,21831,21848,21865,21881,21898,21915,21932,21949,21966,21983,22000,22016,22033,22050,22067,22084,22101,22117,22134,22151,22168,22185,22201,22218,22235,22252,22268,22285,22302,22319,22335,22352,22369,22386,22402,22419,22436,22452,22469,22486,22502,22519,22536,22552,22569,22586,22602,22619,22636,22652,22669,22685,22702,22719,22735,22752,22768,22785,22801,22818,22835,22851,22868,22884,22901,22917,22934,22950,22967,22983,23000,23016,23033,23049,23066,23082,23098,23115,23131,23148,23164,23181,23197,23213,23230,23246,23263,23279,23295,23312,23328,23344,23361,23377,23393,23410,23426,23442,23458,23475,23491,23507,23524,23540,23556,23572,23589,23605,23621,23637,23653,23670,23686,23702,23718,23734,23750,23767,23783,23799,23815,23831,23847,23863,23879,23896,23912,23928,23944,23960,23976,23992,24008,24024,24040,24056,24072,24088,24104,24120,24136,24152,24168,24184,24200,24216,24232,24248,24263,24279,24295,24311,24327,24343,24359,24375,24390,24406,24422,24438,24454,24470,24485,24501,24517,24533,24548,24564,24580,24596,24611,24627,24643,24658,24674,24690,24705,24721,24737,24752,24768,24784,24799,24815,24831,24846,24862,24877,24893,24908,24924,24940,24955,24971,24986,25002,25017,25033,25048,25064,25079,25094,25110,25125,25141,25156,25172,25187,25202,25218,25233,25248,25264,25279,25294,25310,25325,25340,25356,25371,25386,25401,25417,25432,25447,25462,25478,25493,25508,25523,25538,25554,25569,25584,25599,25614,25629,25644,25659,25675,25690,25705,25720,25735,25750,25765,25780,25795,25810,25825,25840,25855,25870,25885,25900,25915,25929,25944,25959,25974,25989,26004,26019,26034,26048,26063,26078,26093,26108,26122,26137,26152,26167,26181,26196,26211,26225,26240,26255,26270,26284,26299,26313,26328,26343,26357,26372,26386,26401,26416,26430,26445,26459,26474,26488,26503,26517,26532,26546,26561,26575,26589,26604,26618,26633,26647,26661,26676,26690,26704,26719,26733,26747,26762,26776,26790,26804,26819,26833,26847,26861,26875,26890,26904,26918,26932,26946,26960,26974,26988,27002,27017,27031,27045,27059,27073,27087,27101,27115,27129,27143,27157,27170,27184,27198,27212,27226,27240,27254,27268,27281,27295,27309,27323,27337,27350,27364,27378,27392,27405,27419,27433,27446,27460,27474,27487,27501,27515,27528,27542,27555,27569,27582,27596,27609,27623,27636,27650,27663,27677,27690,27704,27717,27731,27744,27757,27771,27784,27797,27811,27824,27837,27850,27864,27877,27890,27903,27917,27930,27943,27956,27969,27982,27995,28009,28022,28035,28048,28061,28074,28087,28100,28113,28126,28139,28152,28165,28178,28190,28203,28216,28229,28242,28255,28267,28280,28293,28306,28319,28331,28344,28357,28369,28382,28395,28407,28420,28433,28445,28458,28470,28483,28495,28508,28520,28533,28545,28558,28570,28583,28595,28607,28620,28632,28645,28657,28669,28681,28694,28706,28718,28730,28743,28755,28767,28779,28791,28803,28816,28828,28840,28852,28864,28876,28888,28900,28912,28924,28936,28948,28960,28972,28983,28995,29007,29019,29031,29043,29054,29066,29078,29089,29101,29113,29125,29136,29148,29159,29171,29183,29194,29206,29217,29229,29240,29252,29263,29275,29286,29297,29309,29320,29331,29343,29354,29365,29377,29388,29399,29410,29422,29433,29444,29455,29466,29477,29488,29499,29510,29521,29532,29543,29554,29565,29576,29587,29598,29609,29620,29631,29641,29652,29663,29674,29684,29695,29706,29716,29727,29738,29748,29759,29769,29780,29790,29801,29811,29822,29832,29843,29853,29864,29874,29884,29895,29905,29915,29925,29936,29946,29956,29966,29976,29986,29996,30007,30017,30027,30037,30047,30057,30067,30076,30086,30096,30106,30116,30126,30135,30145,30155,30165,30174,30184,30194,30203,30213,30222,30232,30242,30251,30260,30270,30279,30289,30298,30308,30317,30326,30335,30345,30354,30363,30372,30381,30391,30400,30409,30418,30427,30436,30445,30454,30463,30472,30481,30489,30498,30507,30516,30525,30533,30542,30551,30559,30568,30577,30585,30594,30602,30611,30619,30627,30636,30644,30653,30661,30669,30677,30686,30694,30702,30710,30718,30726,30734,30742,30750,30758,30766,30774,30782,30790,30798,30806,30813,30821,30829,30836,30844,30852,30859,30867,30874,30882,30889,30897,30904,30911,30919,30926,30933,30940,30948,30955,30962,30969,30976,30983,30990,30997,31004,31011,31017,31024,31031,31038,31044,31051,31058,31064,31071,31077,31084,31090,31097,31103,31109,31116,31122,31128,31134,31140,31146,31153,31159,31165,31170,31176,31182,31188,31194,31199,31205,31211,31216,31222,31227,31233,31238,31243,31249,31254,31259,31264,31270,31275,31280,31285,31290,31294,31299,31304,31309,31313,31318,31323,31327,31331,31336,31340,31344,31349,31353,31357,31361,31365,31369,31373,31376,31380,31384,31387,31391,31394,31397,31401,31404,31407,31410,31413,31416,31419,31421,31424,31426,31429,31431,31433,31435,31437,31439,31440,31442,31443,31444,31445,31445];
+/* ---------- Stock de agua (P13 Form 39) y de alcohol (P13 Form 51) ----------
+   Los registros se guardan en la colección "alcohol" con el campo st = { v: { t: ... }, f: firma }:
+   aguarec (recepción de agua y recarga de IBC) · aguamed (control visual de los IBC) · valv (válvulas abiertas)
+   alcing (ingreso de alcohol) · alcmed (medición del tanque con regla)
+   Los consumos salen solos de las pesadas de las órdenes (agua INS1339, alcohol ALCKG) y de la utilización de alcohol. */
+const AGUA_TQ = ["1", "2", "3", "4"], AGUA_CAP = 1000, AGUA_COD = "INS1339", ALC_CAP = 30000, ALC_DIAM = 2270;
+const alcDens = () => +(S.eqcfg?.alcDens) || 0.8;
+function verStock() { return !!(S.uid || S.plant || myRoles().size); }
+function puedeStock() { return S.write && !S.preview && myRoles().size > 0; }
+const loteInt = (pre, ymd) => ymd ? pre + ymd.slice(8, 10) + ymd.slice(5, 7) + ymd.slice(2, 4) : "";
+const ts0 = iso => new Date(iso).getTime();
+function stDocs(t) { return (S.alcList || []).filter(a => a.st?.f && (!t || a.st.v.t === t)).map(a => ({ id: a.id, v: a.st.v, f: a.st.f, ts: ts0(a.st.f.at) })).sort((a, b) => a.ts - b.ts); }
+// pesadas de un insumo en las órdenes de elaboración (formulación + ajustes)
+function consPes(cod) {
+  const out = [];
+  S.list.forEach(o => { if (o.tipo !== "E" || o.sec?.anu) return;
+    entries(o).forEach(({ p, e }) => { if (!/^sec\.(pes|caj|aj)\./.test(p) || e.v?.c !== cod || !(e.v.kg > 0)) return;
+      out.push({ ts: ts0(e.f.at), kg: e.v.kg, o, lote: e.v.lote || "", aj: !/^sec\.pes\./.test(p), f: e.f }); }); });
+  return out;
+}
+function stKey() { return [S.list, S.alcList]; }
+function memo(name, fn) { const k = stKey(); const c = S["_" + name]; if (c && c.k[0] === k[0] && c.k[1] === k[1]) return c.v; const v = fn(); S["_" + name] = { k, v }; return v; }
+
+/* ----- agua: simulación de los 4 IBC ----- */
+function aguaSim() { return memo("agua", () => {
+  const ev = stDocs().filter(d => ["aguarec", "aguamed", "valv"].includes(d.v.t)).map(d => ({ ts: d.ts, d }));
+  consPes(AGUA_COD).forEach(c => ev.push({ ts: c.ts, c }));
+  ev.sort((a, b) => a.ts - b.ts);
+  const tq = Object.fromEntries(AGUA_TQ.map(k => [k, { l: 0, lote: "" }])); let open = new Set(), ini = false;
+  const tot = () => AGUA_TQ.reduce((a, k) => a + tq[k].l, 0), movs = [];
+  for (const x of ev) {
+    if (x.d) { const v = x.d.v;
+      if (v.t === "valv") { open = new Set((v.ab || []).map(String)); movs.push({ ts: x.ts, tipo: "Válvulas", det: open.size ? "Abiertas: " + [...open].sort().map(k => "T" + k).join(", ") : "Todas cerradas", f: x.d.f, tot: tot() }); continue; }
+      const antes = tot(); Object.entries(v.tq || {}).forEach(([k, q]) => { if (tq[k]) tq[k] = { l: Math.max(0, +q.l || 0), lote: q.lote || tq[k].lote }; });
+      if (Object.keys(v.tq || {}).length) ini = true;
+      movs.push({ ts: x.ts, tipo: v.t === "aguarec" ? (v.hist ? "Recepción (planilla)" : "Recepción y recarga") : "Control visual", det: v.t === "aguarec" ? `Lote interno ${v.lote}${Object.keys(v.tq || {}).length ? " → " + Object.keys(v.tq).map(k => `T${k} ${fmt(v.tq[k].l, 0)} L`).join(", ") : ""}` : AGUA_TQ.map(k => `T${k} ${fmt(tq[k].l, 0)} L`).join(" · ") + (v.obs ? " · " + v.obs : ""), dl: tot() - antes, f: x.d.f, tot: tot() });
+      continue; }
+    let rest = x.c.kg; const us = {};
+    let act = [...open].filter(k => tq[k] && tq[k].l > 1e-6);
+    while (rest > 1e-6 && act.length) { const p = rest / act.length; act.forEach(k => { const q = Math.min(p, tq[k].l); tq[k].l -= q; rest -= q; us[k] = (us[k] || 0) + q; }); act = act.filter(k => tq[k].l > 1e-6); }
+    movs.push({ ts: x.ts, tipo: x.c.aj ? "Consumo · ajuste" : "Consumo", o: x.c.o, det: `Orden ${x.c.o.lote}` + (Object.keys(us).length ? " · " + Object.keys(us).map(k => `T${k} ${fmt(us[k], 1)} L`).join(", ") : ""), dl: -(x.c.kg - rest), falta: ini && rest > 0.05 ? rest : 0, f: x.c.f, tot: tot() });
+  }
+  return { tq, open, movs, ini };
+}); }
+// lote activo de agua (P13 Form 39, celda "LOTE ACTIVO"): el lote interno de la última recepción que cumple, con fecha hasta hoy
+function aguaLoteActivo() { const t = today(); let b = null; stDocs("aguarec").forEach(d => { if (d.v.res !== "CUMPLE" || !d.v.fecha || d.v.fecha > t) return; if (!b || d.v.fecha >= b.v.fecha) b = d; }); return b ? b.v.lote : ""; }
+function aguaLoteAhora() { const s = aguaSim(); return [...new Set([...s.open].filter(k => s.tq[k].l > 0).map(k => s.tq[k].lote).filter(Boolean))].join(" / "); }
+
+/* ----- alcohol: tanque enterrado ----- */
+function alcLitros(mm) { const t = ALC_TABLA, y = Math.max(0, Math.min(t.length - 1, +mm || 0)), i = Math.floor(y); return t[i] + (t[Math.min(i + 1, t.length - 1)] - t[i]) * (y - i); }
+function alcMm(l) { const t = ALC_TABLA; if (l <= 0) return 0; if (l >= t[t.length - 1]) return t.length - 1; let a = 0, b = t.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (t[m] < l) a = m; else b = m; } return a + (l - t[a]) / ((t[b] - t[a]) || 1); }
+function alcConsumos() {
+  const d = alcDens(), out = consPes("ALCKG").map(c => ({ ts: c.ts, kg: c.kg, tipo: "PRODUCCION", det: c.o.lote + (c.aj ? " (ajuste)" : ""), lote: c.lote, f: c.f, o: c.o }));
+  S.list.forEach(o => { if (o.sec?.anu) return; limKeys(o).forEach(key => Object.values(o.sec?.[key] || {}).forEach(raw => { const N = limN(raw); if (!N?.done || !(N.v.kg > 0)) return;
+    out.push({ ts: ts0((N.fe || N.f).at), kg: N.v.kg, tipo: "LIMPIEZA", det: limOp(o, key, N.v.eqs || [], key === "limt" || key === "limtb" ? lotePrevio((N.v.eqs || [])[0], new Date(`${N.v.fecha}T${N.v.ini || "00:00"}`).getTime()) : o.lote) + (N.v.ast ? " *" : ""), ast: !!N.v.ast, lote: N.v.lote, f: N.fe || N.f, o }); })); });
+  (S.alcList || []).forEach(a => { const r = a.reg; if (!r?.f) return; out.push({ ts: ts0(r.f.at), kg: r.v.kg, tipo: /sahum/i.test(r.v.uso + r.v.sector) ? "SAHUMERIO" : /aceite/i.test(r.v.uso + r.v.sector) ? "ACEITES" : "OTRO", det: r.v.uso + (r.v.ast ? " *" : ""), ast: !!r.v.ast, lote: r.v.lote, f: r.f }); });
+  out.forEach(x => x.l = x.kg / d); return out;
+}
+function alcSim() { return memo("alc", () => {
+  const ev = stDocs().filter(d => d.v.t === "alcing" || d.v.t === "alcmed").map(d => ({ ts: d.ts, d }));
+  alcConsumos().forEach(c => ev.push({ ts: c.ts, c }));
+  ev.sort((a, b) => a.ts - b.ts);
+  let l = 0, ini = false, lote = "", ing = null, med = null; const movs = [], meds = [];
+  for (const x of ev) {
+    if (x.d) { const v = x.d.v;
+      if (v.t === "alcing") { if (!ing || v.fecha >= ing.v.fecha) { ing = x.d; lote = v.lote; } if (v.hist) continue; l += v.l; movs.push({ ts: x.ts, fecha: v.fecha, tipo: "INGRESO", l: v.l, lote: v.lote, rem: v.rem, det: `Ingreso ${v.prov} · lote ${v.loteP}`, f: x.d.f, st: l }); continue; }
+      const teo = ini ? l : null; l = v.l; ini = true; med = { ...x.d, teo }; meds.push(med); movs.push({ ts: x.ts, tipo: "MEDICION", l: teo == null ? null : v.l - teo, lote, det: `Medición con regla ${fmt(v.mm, 0)} mm = ${fmt(v.l, 0)} L` + (teo == null ? " (saldo inicial)" : ""), f: x.d.f, st: l }); continue; }
+    const c = x.c; if (c.ast) { movs.push({ ts: c.ts, tipo: c.tipo, l: 0, kg: c.kg, lote: c.lote || lote, det: c.det + " (mismo aroma, no consume)", f: c.f, st: l, ast: true }); continue; }
+    l -= c.l; movs.push({ ts: c.ts, tipo: c.tipo, l: -c.l, kg: c.kg, lote: c.lote || lote, det: c.det, f: c.f, st: l, rem: ing?.v.rem || "" });
+  }
+  return { l, ini, lote, ing, med, movs, meds };
+}); }
+function alcLoteAhora() { return alcSim().lote || ""; }
+// lote que pone la app: agua → lote activo (última recepción); alcohol → el del último ingreso
+function loteAuto(cod) { return cod === AGUA_COD ? aguaLoteActivo() : cod === "ALCKG" || cod === alcCod() ? alcLoteAhora() : ""; }
+function loteCampo(inputId, cod, lbl, style) { const l = loteAuto(cod);
+  return l ? `<div class="field" style="${style || ""}"><span class="lbl">${lbl}</span><b class="mono" style="padding:10px 0">${esc(l)}</b><span class="note">${cod === AGUA_COD ? "lote activo de agua" : "del tanque de alcohol"} · lo pone la app</span></div>`
+    : `<label class="field" style="${style || ""}"><span class="lbl">${lbl}</span><input id="${inputId}" class="mono" autocapitalize="characters" data-keep="1" placeholder="Lote"><span class="note">${cod === AGUA_COD ? "Sin lote activo: registrá la recepción de agua en Stock." : "Sin lote en Stock: registrá el ingreso de alcohol."}</span></label>`; }
+function loteDe(inputId, cod) { return (loteAuto(cod) || V(inputId)).toUpperCase(); }
+
+/* ----- dibujos ----- */
+function ibcSvg(k, q, abierta) {
+  const p = Math.max(0, Math.min(1, q.l / AGUA_CAP)), H = 96, y0 = 18, h = H * p;
+  const grid = [0, 1, 2, 3, 4].map(i => `<line x1="${10 + i * 25}" y1="12" x2="${10 + i * 25}" y2="120" />`).join("") + [0, 1, 2, 3, 4].map(i => `<line x1="8" y1="${12 + i * 27}" x2="112" y2="${12 + i * 27}" />`).join("");
+  return `<svg viewBox="0 0 120 150" class="ibc" role="img" aria-label="IBC ${k}: ${fmt(q.l, 0)} litros">
+    <defs><clipPath id="ibcc${k}"><rect x="16" y="${y0}" width="88" height="${H}" rx="8"/></clipPath></defs>
+    <rect x="4" y="122" width="112" height="12" rx="2" fill="#9C7B52"/><rect x="10" y="134" width="14" height="8" fill="#7D6040"/><rect x="53" y="134" width="14" height="8" fill="#7D6040"/><rect x="96" y="134" width="14" height="8" fill="#7D6040"/>
+    <rect x="16" y="${y0}" width="88" height="${H}" rx="8" fill="var(--sunk)" stroke="var(--muted)" stroke-width="1.5"/>
+    <rect x="16" y="${y0 + H - h}" width="88" height="${h}" fill="#4A9FD8" opacity=".85" clip-path="url(#ibcc${k})"/>
+    <rect x="50" y="8" width="20" height="10" rx="2" fill="var(--muted)"/>
+    <g stroke="var(--muted)" stroke-width="1.6" fill="none" opacity=".75">${grid}</g>
+    <rect x="52" y="112" width="16" height="10" rx="2" fill="${abierta ? "var(--ok)" : "var(--bad)"}"/><circle cx="60" cy="117" r="3" fill="#fff"/>
+    <text x="60" y="${y0 + H / 2 + 6}" text-anchor="middle" font-size="17" font-weight="700" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px">${fmt(q.l, 0)} L</text></svg>`;
+}
+function alcSvg(l) {
+  const mm = alcMm(Math.max(0, l)), x0 = 30, x1 = 370, y0 = 46, D = 110, h = D * mm / ALC_DIAM;
+  return `<svg viewBox="0 0 400 176" class="alct" role="img" aria-label="Tanque enterrado de alcohol: ${fmt(l, 0)} litros">
+    <defs><clipPath id="alcc"><rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${D}" rx="${D / 2}"/></clipPath>
+      <pattern id="soil" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M0 10 L10 0" stroke="#9C7B52" stroke-width="1" opacity=".35"/></pattern></defs>
+    <rect x="0" y="24" width="400" height="152" fill="url(#soil)"/><line x1="0" y1="24" x2="400" y2="24" stroke="#7D6040" stroke-width="3"/>
+    <rect x="186" y="10" width="28" height="38" fill="var(--sunk)" stroke="var(--muted)" stroke-width="1.5"/>
+    <rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${D}" rx="${D / 2}" fill="var(--sunk)" stroke="var(--muted)" stroke-width="2"/>
+    <rect x="${x0}" y="${y0 + D - h}" width="${x1 - x0}" height="${h}" fill="#E9B949" opacity=".8" clip-path="url(#alcc)"/>
+    <line x1="200" y1="14" x2="200" y2="${y0 + D}" stroke="var(--ink)" stroke-width="2" stroke-dasharray="3 3"/>
+    <text x="200" y="${y0 + D / 2 + 6}" text-anchor="middle" font-size="19" font-weight="700" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:5px">${fmt(l, 0)} L · ${fmt(mm, 0)} mm</text></svg>`;
+}
+
+/* ----- vistas ----- */
+function stockView() {
+  const tab = S.view.stt || "agua";
+  const head = `<div class="bar"><h2>Stock</h2><span class="sp"></span><div class="seg">${[["agua", "Agua"], ["alc", "Alcohol"]].map(([k, v]) => `<button data-act="sttab" data-v="${k}" class="${tab === k ? "on" : ""}">${v}</button>`).join("")}</div></div>`;
+  const ini = !stDocs().length && can("supervisor") ? `<div class="banner warn">Todavía no hay registros de stock. Podés cargar el último ingreso de alcohol (AC171126) y la última recepción de agua (AG021226) de las planillas P13 Form 51 y Form 39, así ya quedan los lotes. Después hacé el control visual de los IBC y la medición con regla para arrancar con el stock real.
+    <div class="bar"><button class="pri" data-act="stini">Cargar datos de las planillas</button></div></div>` : "";
+  return head + ini + (tab === "alc" ? alcStockView() : aguaView());
+}
+function fdt2(ts) { const iso = new Date(ts).toISOString(); return `${fd(ymdOf(iso))} ${hmOf(iso)}`; }
+function aguaView() {
+  const s = aguaSim(), P = puedeStock(), tot = AGUA_TQ.reduce((a, k) => a + s.tq[k].l, 0), fx = S.stForm;
+  const recs = stDocs("aguarec").reverse(), falta = s.movs.filter(m => m.falta).slice(-5);
+  const cards = AGUA_TQ.map(k => { const q = s.tq[k], ab = s.open.has(k);
+    return `<div class="card ibc-c"><div class="tq-h"><b>IBC ${k}</b><span class="chip ${ab ? "ok" : ""}">Válvula ${ab ? "abierta" : "cerrada"}</span></div>${ibcSvg(k, q, ab)}
+      <div class="kv" style="grid-template-columns:1fr 1fr"><div><span class="lbl">Litros</span><b class="num">${fmt(q.l, 0)} / ${fmt(AGUA_CAP, 0)}</b></div><div><span class="lbl">Para llenar</span><b class="num">${fmt(Math.max(0, AGUA_CAP - q.l), 0)} L</b></div></div>
+      ${P ? `<button class="sm ${ab ? "" : "pri"}" data-act="valv" data-k="${k}">${ab ? "Cerrar válvula" : "Abrir válvula"}</button>` : ""}</div>`; }).join("");
+  const lotes = [...new Set(AGUA_TQ.map(k => s.tq[k].lote).filter(Boolean))];
+  return `<p class="note" style="margin:0">Registro de agua para elaboración (P13 Form 39). El agua que se pesa en las órdenes de elaboración se descuenta sola de los IBC con la válvula abierta; si hay varias abiertas, se reparte entre ellos. Sirve para saber cuánta agua pedir. El lote que va a las órdenes es el lote activo: el lote interno de la última recepción que cumple.</p>
+    <div class="card hd"><div class="kv"><div><span class="lbl">Agua disponible</span><b class="num" style="font-size:22px">${fmt(tot, 0)} L</b><span class="note">de ${fmt(AGUA_CAP * AGUA_TQ.length, 0)} L</span></div><div><span class="lbl">Para llenar los ${AGUA_TQ.length} IBC</span><b class="num" style="font-size:22px">${fmt(Math.max(0, AGUA_CAP * AGUA_TQ.length - tot), 0)} L</b><span class="note">para el pedido de compra</span></div><div><span class="lbl">Lote activo</span><b class="mono">${esc(aguaLoteActivo() || "—")}</b><span class="note">última recepción · va a las órdenes</span></div><div><span class="lbl">Válvulas abiertas</span><b>${s.open.size ? [...s.open].sort().map(k => "IBC " + k).join(", ") : "Ninguna"}</b></div></div>
+      ${!s.ini ? `<p class="note">Todavía no se cargó el nivel de los IBC: hacé un control visual para arrancar.</p>` : ""}
+      ${!s.open.size && s.ini ? `<div class="banner warn">No hay ninguna válvula abierta: el agua que se pese no se va a poder descontar de un IBC.</div>` : ""}
+      ${falta.length ? `<div class="banner bad">Hubo agua pesada que no se pudo descontar (válvula cerrada o IBC vacío): ${falta.map(m => `${esc(m.o?.lote || "")} ${fmt(m.falta, 1)} L`).join(", ")}. Revisá las válvulas o hacé un control visual.</div>` : ""}
+      ${P ? `<div class="bar"><button class="sm" data-act="stform" data-v="aguarec">${fx === "aguarec" ? "Cerrar" : "Registrar recepción de agua"}</button><button class="sm" data-act="stform" data-v="aguamed">${fx === "aguamed" ? "Cerrar" : "Control visual de los IBC"}</button></div>` : ""}</div>
+    ${fx === "aguarec" && P ? aguaRecForm() : fx === "aguamed" && P ? aguaMedForm(s) : ""}
+    <div class="ibc-g">${cards}</div>
+    <h3>Recepciones de agua</h3>
+    ${recs.length ? `<div class="tw card"><table><thead><tr><th>Fecha recepción</th><th>Proveedor</th><th>Lote</th><th class="r">Cant. recibida (L)</th><th>Lote interno</th><th>Color</th><th>Aroma</th><th>Sólidos susp.</th><th>Resultado</th><th>Registró</th></tr></thead><tbody>
+      ${recs.slice(0, 15).map(d => `<tr><td>${fd(d.v.fecha)}</td><td>${esc(d.v.prov)}</td><td class="mono">${esc(d.v.loteP)}</td><td class="r num">${fmt(d.v.cant, 0)}</td><td class="mono"><b>${esc(d.v.lote)}</b></td><td>${esc(d.v.color)}</td><td>${esc(d.v.aroma)}</td><td>${esc(d.v.sol)}</td><td><span class="chip ${d.v.res === "CUMPLE" ? "ok" : "bad"}">${esc(d.v.res)}</span></td><td class="note">${esc(whoW(d.f))}</td></tr>`).join("")}</tbody></table></div>` : `<div class="card empty">No hay recepciones registradas.</div>`}
+    <h3>Movimientos</h3>
+    ${s.movs.length ? `<div class="tw card"><table><thead><tr><th>Fecha</th><th>Movimiento</th><th>Detalle</th><th class="r">Variación (L)</th><th class="r">Total disponible (L)</th><th>Quién</th></tr></thead><tbody>
+      ${s.movs.slice(-40).reverse().map(m => `<tr><td class="num">${fdt2(m.ts)}</td><td>${esc(m.tipo)}</td><td>${esc(m.det)}${m.falta ? ` <span class="chip bad">sin descontar ${fmt(m.falta, 1)} L</span>` : ""}</td><td class="r num">${m.dl == null ? "" : (m.dl > 0 ? "+" : "") + fmt(m.dl, 1)}</td><td class="r num">${fmt(m.tot, 0)}</td><td class="note">${esc(m.f ? whoW(m.f) : "")}</td></tr>`).join("")}</tbody></table></div>` : `<div class="card empty">Sin movimientos.</div>`}`;
+}
+function aguaRecForm() {
+  const f = today();
+  return `<div class="card hd"><h3>Recepción de agua</h3>
+    <div class="row" style="align-items:flex-end"><label class="field" style="flex:0 1 170px"><span class="lbl">Fecha de recepción</span><input id="ar_f" type="date" value="${f}" data-keep="1"></label>
+      <label class="field" style="flex:1 1 180px"><span class="lbl">Proveedor</span><input id="ar_p" value="TORBIDONI" data-keep="1"></label>
+      <label class="field" style="flex:0 1 160px"><span class="lbl">Lote del proveedor</span><input id="ar_lp" placeholder="${f.replace(/-/g, "")}" data-keep="1"></label>
+      <label class="field" style="flex:0 1 160px"><span class="lbl">Cant. recibida (L)</span><input id="ar_c" inputmode="decimal" data-keep="1"></label></div>
+    <div class="row">${[["ar_co", "Color"], ["ar_ar", "Aroma"], ["ar_so", "Sólidos suspendidos"]].map(([i, t]) => `<label class="field" style="flex:0 1 170px"><span class="lbl">${t}</span><select id="${i}" data-keep="1"><option>NO</option><option>SI</option></select></label>`).join("")}</div>
+    <p class="note" style="margin:0">Si tiene color, aroma o sólidos suspendidos, NO CUMPLE y no se carga en los IBC. El lote interno se arma con la fecha: AGddmmaa.</p>
+    <div class="lbl">Litros en cada IBC después de cargar (dejá vacío los que no se cargaron)</div>
+    <div class="row">${AGUA_TQ.map(k => `<label class="field" style="flex:0 1 140px"><span class="lbl">IBC ${k}</span><input id="ar_t${k}" inputmode="decimal" placeholder="—" data-keep="1"></label>`).join("")}</div>
+    <div class="bar"><span class="sp"></span><button class="pri" data-act="aguarec">Firmar recepción</button></div></div>`;
+}
+function aguaMedForm(s) {
+  return `<div class="card hd"><h3>Control visual de los IBC</h3><p class="note" style="margin:0">Corregí los litros según lo que ves. Queda como nuevo punto de partida y se registra la diferencia.</p>
+    <div class="row">${AGUA_TQ.map(k => `<div class="field" style="flex:1 1 150px"><span class="lbl">IBC ${k}</span><input id="am_t${k}" inputmode="decimal" value="${Math.round(s.tq[k].l)}" data-keep="1"></div>`).join("")}</div>
+    <div class="row" style="align-items:flex-end"><label class="field"><span class="lbl">Observación</span><input id="am_o" placeholder="Ej.: visual 8:20" data-keep="1"></label><button class="pri" data-act="aguamed">Firmar control</button></div></div>`;
+}
+function alcStockView() {
+  const s = alcSim(), P = puedeStock(), fx = S.stForm, d = alcDens(), ing = stDocs("alcing").reverse();
+  const m0 = S.view.stm || today().slice(0, 7), mov = s.movs.filter(m => ymdOf(new Date(m.ts).toISOString()).slice(0, 7) === m0);
+  const pct = Math.max(0, s.l) / ALC_CAP * 100;
+  return `<p class="note" style="margin:0">Saldos de alcohol (P13 Form 51). Tanque enterrado de ${fmt(ALC_CAP, 0)} L. Se descuenta solo lo que se pesa en las órdenes de elaboración y la utilización de alcohol (limpiezas, aceites, sahumerios, etc.). Las limpiezas marcadas con * (mismo aroma) no descuentan. Densidad ${fmt(d, 4)} kg/L.</p>
+    <div class="card hd">${alcSvg(s.l)}
+      <div class="kv"><div><span class="lbl">Stock según registros</span><b class="num" style="font-size:22px">${s.ini ? fmt(s.l, 0) + " L" : "—"}</b><span class="note">${s.ini ? `${fmt(s.l * d, 0)} kg · ${fmt(pct, 1)} %` : "Falta la primera medición con regla"}</span></div>
+        <div><span class="lbl">Lote en uso</span><b class="mono">${esc(s.lote || "—")}</b>${s.ing ? `<span class="note">Porta lote ${esc(s.ing.v.loteP)} · remito ${esc(s.ing.v.rem || "—")}</span>` : ""}</div>
+        <div><span class="lbl">Última medición con regla</span><b class="num">${s.med ? `${fmt(s.med.v.mm, 0)} mm = ${fmt(s.med.v.l, 0)} L` : "—"}</b>${s.med ? `<span class="note">${fdt2(s.med.ts)}${s.med.teo != null ? ` · diferencia ${s.med.v.l - s.med.teo > 0 ? "+" : ""}${fmt(s.med.v.l - s.med.teo, 0)} L` : ""}</span>` : ""}</div></div>
+      ${s.l < 3000 && s.ini ? `<div class="banner warn">Quedan menos de 3.000 L: hay que pedir alcohol.</div>` : ""}
+      ${P ? `<div class="bar"><button class="sm" data-act="stform" data-v="alcmed">${fx === "alcmed" ? "Cerrar" : "Medición con regla"}</button><button class="sm" data-act="stform" data-v="alcing">${fx === "alcing" ? "Cerrar" : "Registrar ingreso de alcohol"}</button></div>` : ""}</div>
+    ${fx === "alcmed" && P ? `<div class="card hd"><h3>Medición con regla</h3><div class="row" style="align-items:flex-end"><label class="field" style="flex:0 1 180px"><span class="lbl">Altura Y (mm)</span><input id="amd_mm" inputmode="numeric" data-keep="1"></label>
+      <label class="field"><span class="lbl">Observación</span><input id="amd_o" data-keep="1"></label><button class="pri" data-act="alcmed">Firmar medición</button></div>
+      <p class="note" style="margin:0">Los litros salen de la tabla de graduación del tanque (hoja Tk 30m3). Al firmar, la medición pasa a ser el stock y queda registrada la diferencia con lo calculado.</p></div>` : ""}
+    ${fx === "alcing" && P ? `<div class="card hd"><h3>Ingreso de alcohol</h3><div class="row" style="align-items:flex-end">
+      <label class="field" style="flex:0 1 170px"><span class="lbl">Fecha de recepción</span><input id="ai_f" type="date" value="${today()}" data-keep="1"></label>
+      <label class="field" style="flex:1 1 180px"><span class="lbl">Proveedor</span><input id="ai_p" value="PORTA HNOS SA" data-keep="1"></label>
+      <label class="field" style="flex:0 1 150px"><span class="lbl">Lote</span><input id="ai_lp" data-keep="1"></label>
+      <label class="field" style="flex:0 1 150px"><span class="lbl">Cant. recibida (L)</span><input id="ai_l" inputmode="decimal" data-keep="1"></label>
+      <label class="field" style="flex:0 1 130px"><span class="lbl">Grado alcohólico</span><input id="ai_g" inputmode="decimal" placeholder="95,5" data-keep="1"></label>
+      <label class="field" style="flex:0 1 150px"><span class="lbl">N° remito</span><input id="ai_r" data-keep="1"></label>
+      <button class="pri" data-act="alcing">Firmar ingreso</button></div><p class="note" style="margin:0">El lote interno se arma con la fecha: ACddmmaa. Pasa a ser el lote en uso.</p></div>` : ""}
+    <h3>Ingresos</h3>
+    ${ing.length ? `<div class="tw card"><table><thead><tr><th>Fecha recepción</th><th>Proveedor</th><th>Lote</th><th class="r">Cant. recibida (L)</th><th class="r">Grado</th><th>N° remito</th><th>Lote interno</th><th>Registró</th></tr></thead><tbody>
+      ${ing.slice(0, 15).map(x => `<tr><td>${fd(x.v.fecha)}</td><td>${esc(x.v.prov)}</td><td class="mono">${esc(x.v.loteP)}</td><td class="r num">${fmt(x.v.l, 0)}</td><td class="r num">${fmt(x.v.grado, 1)}</td><td class="mono">${esc(x.v.rem || "—")}</td><td class="mono"><b>${esc(x.v.lote)}</b>${x.v.hist ? ` <span class="chip">planilla</span>` : ""}</td><td class="note">${esc(whoW(x.f))}</td></tr>`).join("")}</tbody></table></div>` : `<div class="card empty">No hay ingresos registrados.</div>`}
+    <h3>Mediciones con regla</h3>
+    ${s.meds.length ? `<div class="tw card"><table><thead><tr><th>Fecha</th><th class="r">Y (mm)</th><th class="r">Litros tabla</th><th class="r">Según registros</th><th class="r">Diferencia (L)</th><th class="r">Error</th><th>Obs.</th><th>Midió</th></tr></thead><tbody>
+      ${s.meds.slice().reverse().slice(0, 20).map(m => `<tr><td class="num">${fdt2(m.ts)}</td><td class="r num">${fmt(m.v.mm, 0)}</td><td class="r num">${fmt(m.v.l, 0)}</td><td class="r num">${m.teo == null ? "—" : fmt(m.teo, 0)}</td><td class="r num">${m.teo == null ? "Saldo inicial" : fmt(m.v.l - m.teo, 0)}</td><td class="r num">${m.teo == null || !m.v.l ? "" : fmt((m.v.l - m.teo) / m.v.l * 100, 2) + " %"}</td><td class="note">${esc(m.v.obs || "")}</td><td class="note">${esc(whoW(m.f))}</td></tr>`).join("")}</tbody></table></div>` : `<div class="card empty">Todavía no hay mediciones.</div>`}
+    <div class="bar"><h3 style="margin:0">Saldos del mes</h3><span class="sp"></span><div class="wk"><button class="sm" data-act="stmes" data-d="-1" aria-label="Mes anterior">◀</button><b>${m0.slice(5)}/${m0.slice(0, 4)}</b><button class="sm" data-act="stmes" data-d="1" aria-label="Mes siguiente">▶</button></div>${S.dl ? `<button class="sm" data-act="stxls">Descargar Excel</button>` : ""}</div>
+    ${mov.length ? `<div class="tw card"><table><thead><tr><th>Fecha</th><th class="r">Litros</th><th class="r">Kg</th><th>Lote</th><th>Observaciones</th><th>Tipo de movimiento</th><th class="r">Saldo (L)</th><th>Quién</th></tr></thead><tbody>
+      ${mov.slice().reverse().map(m => `<tr${m.ast ? ` style="opacity:.65"` : ""}><td class="num">${fdt2(m.ts)}</td><td class="r num">${m.l == null ? "" : (m.l > 0 ? "+" : "") + fmt(m.l, 1)}</td><td class="r num">${m.kg != null ? fmt(m.kg, 1) : m.l != null ? fmt(m.l * d, 1) : ""}</td><td class="mono">${esc(m.lote || "")}</td><td>${esc(m.det)}</td><td>${esc(m.tipo)}</td><td class="r num">${fmt(m.st, 0)}</td><td class="note">${esc(m.f ? whoW(m.f) : "")}</td></tr>`).join("")}</tbody></table></div>` : `<div class="card empty">Sin movimientos este mes.</div>`}`;
+}
+function stSign(v) { const id = "S" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); return sign({ id, col: "alcohol" }, ["st"], v, { creado: new Date().toISOString(), por: S.uid }); }
+Object.assign(ACT, {
+  sttab: d => { S.view.stt = d.v; S.stForm = null; render(); },
+  stform: d => { S.stForm = S.stForm === d.v ? null : d.v; render(); },
+  stmes: d => { const [y, m] = (S.view.stm || today().slice(0, 7)).split("-").map(Number), x = new Date(y, m - 1 + +d.d, 15); S.view.stm = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}`; render(); },
+  valv: d => { const s = aguaSim(), ab = new Set(s.open), k = String(d.k), abrir = !ab.has(k); if (abrir) ab.add(k); else ab.delete(k);
+    ask(`${abrir ? "Abrir" : "Cerrar"} válvula del IBC ${k}`, `<p>Quedan abiertas: <b>${ab.size ? [...ab].sort().map(x => "IBC " + x).join(", ") : "ninguna"}</b>.</p>${abrir && !(s.tq[k].l > 0) ? `<div class="banner warn">El IBC ${k} figura vacío.</div>` : ""}`,
+      () => stSign({ t: "valv", ab: [...ab].sort() }), "Confirmar y firmar"); },
+  aguarec: () => {
+    const fecha = V("ar_f"), prov = V("ar_p"), cant = num(V("ar_c")), loteP = V("ar_lp") || fecha.replace(/-/g, ""), color = V("ar_co"), aroma = V("ar_ar"), sol = V("ar_so");
+    if (!fecha || !prov) { toast("Completá la fecha y el proveedor."); return; } if (!(cant > 0)) { toast("Ingresá la cantidad recibida."); return; }
+    const res = [color, aroma, sol].includes("SI") ? "NO CUMPLE" : "CUMPLE", lote = loteInt("AG", fecha), tq = {};
+    for (const k of AGUA_TQ) { const x = V("ar_t" + k); if (x === "") continue; const l = num(x); if (!(l >= 0) || l > AGUA_CAP) { toast(`Revisá los litros del IBC ${k} (0 a ${AGUA_CAP}).`); return; } tq[k] = { l, lote }; }
+    if (res !== "CUMPLE" && Object.keys(tq).length) { toast("El agua no cumple: no se puede cargar en los IBC."); return; }
+    ask("Firmar recepción de agua", `<p>Lote interno <b class="mono">${lote}</b> · ${fmt(cant, 0)} L · <span class="chip ${res === "CUMPLE" ? "ok" : "bad"}">${res}</span></p>${Object.keys(tq).length ? `<p>Carga: ${Object.keys(tq).map(k => `IBC ${k} → ${fmt(tq[k].l, 0)} L`).join(", ")}</p>` : `<p class="note">No se carga ningún IBC.</p>`}`,
+      async () => { const ok = await stSign({ t: "aguarec", fecha, prov, loteP, cant, color, aroma, sol, res, lote, tq }); if (ok) S.stForm = null; return ok; });
+  },
+  aguamed: () => { const tq = {}; for (const k of AGUA_TQ) { const l = num(V("am_t" + k)); if (!(l >= 0) || l > AGUA_CAP) { toast(`Revisá los litros del IBC ${k}.`); return; } tq[k] = { l }; }
+    const obs = V("am_o"), antes = AGUA_TQ.reduce((a, k) => a + aguaSim().tq[k].l, 0), desp = AGUA_TQ.reduce((a, k) => a + tq[k].l, 0);
+    ask("Firmar control visual", `<p>${AGUA_TQ.map(k => `IBC ${k}: <b>${fmt(tq[k].l, 0)} L</b>`).join(" · ")}</p><p>Total ${fmt(desp, 0)} L · calculado ${fmt(antes, 0)} L · diferencia ${fmt(desp - antes, 0)} L</p>`,
+      async () => { const ok = await stSign({ t: "aguamed", tq, obs }); if (ok) S.stForm = null; return ok; }); },
+  alcmed: () => { const mm = num(V("amd_mm")), obs = V("amd_o"); if (!(mm >= 0) || mm > ALC_TABLA.length - 1) { toast(`Ingresá la altura en mm (0 a ${ALC_TABLA.length - 1}).`); return; }
+    const l = Math.round(alcLitros(mm)), s = alcSim();
+    ask("Firmar medición con regla", `<p>${fmt(mm, 0)} mm → <b class="big">${fmt(l, 0)} L</b></p>${s.ini ? `<p>Según registros: ${fmt(s.l, 0)} L · diferencia <b>${l - s.l > 0 ? "+" : ""}${fmt(l - s.l, 0)} L</b> (${fmt((l - s.l) / (l || 1) * 100, 2)} %)</p>` : `<p class="note">Es la primera medición: queda como saldo inicial.</p>`}`,
+      async () => { const ok = await stSign({ t: "alcmed", mm, l, obs }); if (ok) S.stForm = null; return ok; }); },
+  alcing: () => { const fecha = V("ai_f"), prov = V("ai_p"), loteP = V("ai_lp"), l = num(V("ai_l")), grado = num(V("ai_g")), rem = V("ai_r");
+    if (!fecha || !prov || !loteP) { toast("Completá fecha, proveedor y lote."); return; } if (!(l > 0)) { toast("Ingresá los litros recibidos."); return; }
+    const lote = loteInt("AC", fecha);
+    ask("Firmar ingreso de alcohol", `<p>${esc(prov)} · lote ${esc(loteP)} · <b>${fmt(l, 0)} L</b>${grado > 0 ? ` · ${fmt(grado, 1)} °` : ""}<br>Lote interno <b class="mono">${lote}</b></p>`,
+      async () => { const ok = await stSign({ t: "alcing", fecha, prov, loteP, l, grado: grado > 0 ? grado : null, rem, lote }); if (ok) S.stForm = null; return ok; }); },
+  stini: () => ask("Cargar datos de las planillas", `<p>Se registran como antecedentes (no suman stock):</p><ul class="instr"><li>Alcohol: ingreso del 17/11/2026, PORTA HNOS SA, lote 2292070, 25.012 L, 95,7°, remito 234195 → <b>AC171126</b></li><li>Agua: recepción del 02/12/2026, TORBIDONI, lote 20261202, 3.000 L, cumple → <b>AG021226</b></li></ul>`,
+    async () => { S.quietSign = true; try {
+      const a = await stSign({ t: "alcing", fecha: "2026-11-17", prov: "PORTA HNOS SA", loteP: "2292070", l: 25012, grado: 95.7, rem: "234195", lote: "AC171126", hist: true });
+      const b = a && await stSign({ t: "aguarec", fecha: "2026-12-02", prov: "TORBIDONI", loteP: "20261202", cant: 3000, color: "NO", aroma: "NO", sol: "NO", res: "CUMPLE", lote: "AG021226", tq: {}, hist: true });
+      if (b) toast("Listo. Ahora hacé el control visual de los IBC y la medición con regla."); return !!b; } finally { S.quietSign = false; } }, "Cargar y firmar"),
+  stxls: () => { const s = alcSim(), m0 = S.view.stm || today().slice(0, 7), d = alcDens(), r = s.movs.filter(m => ymdOf(new Date(m.ts).toISOString()).slice(0, 7) === m0);
+    xlsBajar(`P13_Form51_saldos_alcohol_${m0}.xlsx`, "SALDOS ALCOHOL", "P13 Form 51", ["FECHA", "LITROS ALCOHOL", "KG ALCOHOL", "LOTE", "N° REMITO PORTA", "OBSERVACIONES", "TIPO MOVIMIENTO", "SALDO (L)"],
+      r.map(m => [fdt2(m.ts), m.l == null ? "" : +m.l.toFixed(1), m.kg != null ? m.kg : m.l != null ? +(m.l * d).toFixed(1) : "", m.lote || "", m.rem || "", m.det, m.tipo, Math.round(m.st)]), [[`Mes ${m0.slice(5)}/${m0.slice(0, 4)} · densidad ${d} kg/L`]]); },
+});
 /* ---------- PDF de la orden (jsPDF + autoTable) ---------- */
 const REVS = {
   E: { form: "Form 37", titulo: "ORDEN DE ELABORACIÓN DE HIDROALCOHÓLICOS", rows: [
@@ -2524,7 +2762,7 @@ async function orderPdf(o) {
   const lrows = [];
   limKeys(o).forEach(k => Object.keys(s[k] || {}).map(Number).sort((a, b) => a - b).forEach(nn => { const N = limN(s[k][nn]); if (!N) return; const v = N.v, ok = s[k + "ok"]?.[nn];
     const ar = [...new Set((v.eqs || []).map(q => aromaPrevio(q, new Date(`${v.fecha}T${v.ini || "00:00"}`).getTime())).filter(Boolean))].join(" / ");
-    lrows.push([etq(k), (v.eqs || []).map(eqName).join(", "), ar || "—", `${fd(v.fecha)} ${v.ini} a ${N.done ? v.fin : "en curso"}`, N.done ? fmt(v.kg || 0, 1) + " kg" : "—", v.lote || "—", `${who(N.f)}${N.fe && N.fe.by !== N.f.by ? " / " + who(N.fe) : ""}`, ok ? who(ok.f) : "Pendiente"]); }));
+    lrows.push([etq(k), (v.eqs || []).map(eqName).join(", "), ar || "—", `${fd(v.fecha)} ${v.ini} a ${N.done ? v.fin : "en curso"}`, N.done ? fmt(v.kg || 0, 1) + " kg" + (v.ast ? " *" : "") : "—", v.lote || "—", `${who(N.f)}${N.fe && N.fe.by !== N.f.by ? " / " + who(N.fe) : ""}`, ok ? who(ok.f) : "Pendiente"]); }));
   Object.keys(s).filter(k => /^nolim/.test(k)).forEach(k => { const e = s[k]; lrows.push([etq(k.slice(2)), "No se limpió", "—", fdt(e.f.at), "—", "—", who(e.f), "Motivo: " + (e.v.obs || "—")]); });
   if (lrows.length) { sec("", "Limpieza de equipos", String(lrows.length));
     T({ head: [["Etapa", "Equipo", "Aroma anterior", "Fecha y horario", "Alcohol", "Lote alcohol", "Limpió", "Aprobó"]], body: lrows, columnStyles: { 0: { cellWidth: 30 }, 3: { cellWidth: 28 } } }); }
