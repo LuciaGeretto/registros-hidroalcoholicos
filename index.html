@@ -653,7 +653,7 @@ function usersView() {
 }
 
 /* ---------- nueva orden F37 ---------- */
-function aromaDe(p) { return (p.d || p.c).replace(/^ZZ\s+GRANEL\s+(AROMATIZADOR|DIFUSOR)\s+/i, "").replace(/^(ORGANIC\s+SPA|TCS|KOSIUKO|AIRMOODING)\s+/i, "").replace(/\s+/g, " ").trim() || p.c; }
+function aromaDe(p) { return (p.d || p.c).replace(/^ZZ\s+GRANEL\s+(AROMATIZADOR|DIFUSOR)\s+/i, "").replace(/^(ORGANIC\s+SPA|OS|TCS|KOSIUKO|AIRMOODING|AM)\s+/i, "").replace(/\s+/g, " ").trim() || p.c; }
 function new37View() {
   const d = S.draft;
   if (!DATA.prop.length) return `<div class="bar"><button class="sm" data-act="go" data-s="list">← Volver</button><h2>Nueva orden de elaboración</h2></div><div class="banner warn">Todavía no están cargadas las formulaciones de los graneles. ${ownerEff() ? 'Subí el P08 Form 37 en <button class="lnk" style="font-family:var(--f-body)" data-act="go" data-s="datos">Datos maestros</button>.' : "Pedile a la administradora que suba el P08 Form 37 en Datos maestros."}</div>`;
