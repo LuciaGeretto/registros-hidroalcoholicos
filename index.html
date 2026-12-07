@@ -674,7 +674,7 @@ function new37View() {
    <div class="grid">
     <label class="field"><span class="lbl">Marca</span><select id="n_marca" data-dr="marca"><option value="">Elegí la marca…</option>${marcas.map(m => `<option value="${m}" ${d.marca === m ? "selected" : ""}>${esc(MARCAS[m] || m)}</option>`).join("")}</select></label>
     <label class="field"><span class="lbl">Tipo</span><select id="n_tipo" data-dr="tipo" ${d.marca ? "" : "disabled"}><option value="">Elegí el tipo…</option>${tipos.map(t => `<option value="${t}" ${d.tipo === t ? "selected" : ""}>${esc(TIPOS[t] || t)}</option>`).join("")}</select></label></div>
-   <label class="field"><span class="lbl">Aroma${lista.length ? ` · ${lista.length} opciones` : ""}</span><input id="n_aroma" list="dl_aroma" data-arom="1" data-fixed="1" autocomplete="off" value="${esc(d.cod && PROP[d.cod] ? aromaDe(PROP[d.cod]) : (d.aroma || ""))}" placeholder="${d.marca && d.tipo ? "Escribí para buscar el aroma…" : "Primero elegí marca y tipo"}" ${lista.length ? "" : "disabled"}><datalist id="dl_aroma">${opts}</datalist></label>
+   <label class="field"><span class="lbl">Aroma${lista.length ? ` · ${lista.length} opciones` : ""}</span><select id="n_aroma" data-arom="1" data-fixed="1" ${lista.length ? "" : "disabled"}><option value="">${d.marca && d.tipo ? "Elegí el aroma…" : "Primero elegí marca y tipo"}</option>${(() => { const sel = (d.cod && PROP[d.cod] ? aromaDe(PROP[d.cod]) : (d.aroma || "")).toUpperCase(); return lista.map(p => [p, aromaDe(p)]).sort((x, y) => x[1].localeCompare(y[1], "es")).map(([p, a]) => `<option value="${esc(a)}" ${a.toUpperCase() === sel ? "selected" : ""}>${esc(a)}</option>`).join(""); })()}</select></label>
    <div id="prev">${prev37()}</div></div>`;
 }
 function prev37() {
@@ -1383,6 +1383,8 @@ document.addEventListener("change", e => {
   const b = e.target; if (b.id) TOUCHED.add(b.id);
   if (b.dataset.ajd != null && b.tagName === "SELECT" && S.ajd) { const r = S.ajd.rows[+b.dataset.ajd]; r.t = b.value; r.c = ajCode(cur(), b.value); render(); return; }
   if (b.id === "pr_file") { S.prFile = b.files?.[0] || null; render(); return; } if (b.matches("input[type=checkbox][data-act]")) { ACT[b.dataset.act](b.dataset, b); return; }
+  if (b.dataset.arom && S.draft) { const v = b.value.trim().toUpperCase(), d = S.draft; d.aroma = b.value;
+    const m = DATA.prop.filter(p => p.m === d.marca && p.t === d.tipo && aromaDe(p).toUpperCase() === v); d.cod = m.length === 1 ? m[0].c : ""; const pv = $("#prev"); if (pv) pv.innerHTML = prev37(); return; }
   if (b.dataset.dr && S.draft && b.tagName === "SELECT") onDraft(b);
 });
 document.addEventListener("input", e => {
@@ -1873,7 +1875,8 @@ function parseProporciones(X, wb, warn) {
   const c = n => H.h.indexOf(n), out = [];
   for (const r of rows.slice(H.i + 1)) {
     const cod = String(r[c("ZZ GRANEL")] ?? "").trim(); if (!/^ZZ/.test(cod)) continue;
-    const alc = +r[c("PROPORCION DE ALCOHOL")], es = +r[c("PROPORCION DE ESENCIA")];
+    const pn = v => { if (typeof v === "number") return v; const t = String(v ?? "").trim(); const x = num(t.replace("%", "")); return t.endsWith("%") ? x / 100 : x; };
+    const alc = pn(r[c("PROPORCION DE ALCOHOL")]), es = pn(r[c("PROPORCION DE ESENCIA")]);
     if (!(alc > 0) || !(es > 0)) { warn.push(`${cod}: sin proporciones calculadas (abrí y guardá el Excel antes de subirlo).`); continue; }
     const d = String(r[c("DESCRIPCION")] ?? cod).trim();
     out.push({ c: cod, t: String(r[c("PRODUCTO")] ?? "").trim(), m: String(r[c("MARCA")] ?? "").trim(), a: String(r[c("AROMA")] ?? "").trim(), d,
