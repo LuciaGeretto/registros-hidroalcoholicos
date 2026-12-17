@@ -619,7 +619,7 @@ function listView() {
   const nOpen = S.list.filter(o => !estado(o)[2] && (!fijo || o.tipo === fijo)).length;
   return `<div class="bar"><h2>${lblOrdenes()}</h2><span class="sp"></span>
     ${can("supervisor") ? `<button class="pri" data-act="new" data-t="E">Nueva orden de elaboración</button><button class="pri" data-act="new" data-t="V">Nueva orden de envasado</button>` : ""}</div>
-  <div class="bar"><div class="tabs"><button class="sm ${t === "abiertas" ? "on" : ""}" data-act="tab" data-v="abiertas">En curso (${nOpen})</button><button class="sm ${t === "cerradas" ? "on" : ""}" data-act="tab" data-v="cerradas">Cerradas</button></div>
+  ${maceraCard(t, tipo)}<div class="bar"><div class="tabs"><button class="sm ${t === "abiertas" ? "on" : ""}" data-act="tab" data-v="abiertas">En curso (${nOpen})</button><button class="sm ${t === "cerradas" ? "on" : ""}" data-act="tab" data-v="cerradas">Cerradas</button></div>
     ${fijo ? "" : `<div class="seg"><button class="${!tipo ? "on" : ""}" data-act="tipo" data-v="">Todas</button><button class="${tipo === "E" ? "on" : ""}" data-act="tipo" data-v="E">Elaboración · F37</button><button class="${tipo === "V" ? "on" : ""}" data-act="tipo" data-v="V">Envasado · F41</button></div>`}
     <input id="q" style="flex:1 1 180px;width:auto" placeholder="Buscar lote o código" value="${esc(S.q)}" data-fixed="1" data-inp="q">
     ${S.dl ? `<button class="sm ghost" data-act="csv">Exportar CSV</button>` : ""}</div>
@@ -916,18 +916,40 @@ function recAjBlock(o, n, L, A) {
 }
 // recirculados durante el macerado (para acelerarlo) hasta que Calidad aprueba; después de cada uno se limpia la bomba
 function mrecKs(o) { return Object.keys(o.sec?.mrec || {}).map(Number).sort((a, b) => a - b); }
+function mrecLimDone(o, n) { const s = o.sec || {}, lk = "limmrec" + n; return !!s["no" + lk] || Object.values(s[lk] || {}).some(x => limN(x)?.done); }
+// estado del recirculado de macerado: qué sigue
+function mrecSig(o) {
+  const s = o.sec || {}, ks = mrecKs(o), n = ks[ks.length - 1]; if (!n) return null; const g = s.mrec[n];
+  if (!g.e) return ["Recirculado de macerado " + n, "ac"];
+  if (!mrecLimDone(o, n)) return ["Limpieza de bomba · recirculado " + n, "ac"];
+  if (!s.mrecmu?.[n]) return ["Muestra de Calidad · recirculado " + n, "warn"];
+  return null;
+}
+function maceraActiva(o) { const s = o.sec || {}; if (o.tipo !== "E" || s.anu || !s.mac?.i || s.mac?.e) return false; const ld = lastDic(o); return !ld || ld.e.v.res === "A AJUSTAR"; }
 function mrecBlock(o, L) {
   const s = o.sec || {}, ks = mrecKs(o), fE = bombasElab().length ? bombasElab() : eqArea("elab", true);
-  let html = `<p class="note" style="margin:8px 0 0">Recirculados para acelerar el macerado: se pueden hacer los que hagan falta hasta que Calidad apruebe. Al terminar cada uno se limpia la bomba de elaboración.</p>`;
-  ks.forEach(n => { const g = s.mrec[n], lk = "limmrec" + n;
+  let html = `<p class="note" style="margin:8px 0 0">Recirculados para acelerar el macerado: se recircula como mínimo 10 minutos, se lava la bomba de elaboración y Calidad vuelve a tomar muestra para ver si está para aprobar.</p>`;
+  ks.forEach(n => { const g = s.mrec[n], lk = "limmrec" + n, mu = s.mrecmu?.[n];
     html += `<div class="line"><div class="line-h"><b>Recirculado de macerado ${n}</b>${g.e ? `<span class="chip ok">Completo</span>` : `<span class="chip ac">En curso</span>`}</div>
-      ${g.i?.v?.eq ? `<p class="note" style="margin:0">Bomba: <b>${esc(eqName(g.i.v.eq))}</b></p>` : ""}${stampPair(o, ["sec", "mrec", String(n)], "recirculado", L && can("operario"), 0, "")}</div>`;
+      ${g.i?.v?.eq ? `<p class="note" style="margin:0">Bomba: <b>${esc(eqName(g.i.v.eq))}</b></p>` : ""}${stampPair(o, ["sec", "mrec", String(n)], "recirculado", L && can("operario"), 10, "")}</div>`;
     if (g.e) html += `<div class="line"><div class="line-h"><b>Limpieza de bomba de elaboración · recirculado ${n}</b>${limChipK(s, lk) || `<span class="chip">Pendiente</span>`}</div>${limBlock(o, L, lk, { eqs: fE, def: [g.i?.v?.eq || filtroElabDef()].filter(Boolean), pend: "La registra el operario al terminar el recirculado." })}</div>`;
+    if (g.e && mrecLimDone(o, n)) html += `<div class="line"><div class="line-h"><b>Muestra de Calidad · recirculado ${n}</b>${mu ? `<span class="chip ${mu.v.res === "APTO" ? "ok" : "warn"}">${mu.v.res === "APTO" ? "Para aprobar" : "Sigue macerando"}</span>` : `<span class="chip warn">Pendiente</span>`}</div>
+      ${mu ? `${mu.v.obs ? `<p class="note" style="margin:0">Obs.: ${esc(mu.v.obs)}</p>` : ""}${sigLine(mu, "Calidad")}${mu.v.res === "APTO" ? `<p class="note" style="margin:0">Calidad emite el dictamen abajo.</p>` : ""}`
+        : L && can("calidad") ? `<p class="note" style="margin:0">Tomá muestra y analizá si el granel está para aprobar.</p><div class="row" style="align-items:flex-end"><label class="field"><span class="lbl">Observación (opcional)</span><input id="mrecmu_obs_${n}" data-keep="1"></label>
+          <button class="pri" data-act="mrecmu" data-n="${n}" data-v="APTO">Está para aprobar</button><button data-act="mrecmu" data-n="${n}" data-v="SIGUE">Sigue macerando</button></div>`
+        : pend("Calidad toma muestra y analiza si está para aprobar.")}</div>`;
   });
-  const last = ks.length ? s.mrec[ks[ks.length - 1]] : null;
-  if (L && can("operario") && !o.sec?.anu && (!last || last.e)) { const n = (ks[ks.length - 1] || 0) + 1;
-    html += `<div class="bar">${fE.length > 1 ? `<select id="rec_eq" style="width:auto">${fE.map(k => `<option value="${esc(k)}">${esc(eqName(k))}</option>`).join("")}</select>` : ""}<button class="sm" data-act="st" data-p="sec.mrec.${n}.i" data-w="Inicio del recirculado de macerado ${n}">Iniciar recirculado ${n}</button></div>`; }
+  const n0 = ks[ks.length - 1], last = n0 ? s.mrec[n0] : null, libre = !last || (last.e && mrecLimDone(o, n0) && s.mrecmu?.[n0] && s.mrecmu[n0].v.res !== "APTO");
+  if (L && can("operario") && !o.sec?.anu && libre) { const n = (n0 || 0) + 1;
+    if (!S.mrecSi?.[o.id + n]) html += `<div class="line"><b>¿Requiere recirculado?</b><div class="bar"><button class="pri" data-act="mrecsi" data-k="${esc(o.id + n)}">Sí</button><button data-act="mrecno" data-k="${esc(o.id + n)}">No</button></div>${S.mrecNo?.[o.id + n] ? `<p class="note" style="margin:0">Queda en reposo hasta el dictamen de Calidad.</p>` : ""}</div>`;
+    else html += `<div class="bar">${fE.length > 1 ? `<select id="rec_eq" style="width:auto">${fE.map(k => `<option value="${esc(k)}">${esc(eqName(k))}</option>`).join("")}</select>` : ""}<button class="pri" data-act="st" data-p="sec.mrec.${n}.i" data-w="Inicio del recirculado de macerado ${n}">Iniciar recirculado ${n}</button><span class="note">Mínimo 10 minutos.</span></div>`; }
   return html;
+}
+function maceraCard(t, tipo) {
+  if (t !== "abiertas" || tipo === "V") return ""; const m = S.list.filter(maceraActiva); if (!m.length) return "";
+  return `<div class="card hd"><div class="bar"><h3 style="margin:0">Macerando (${m.length})</h3><span class="note">Se puede hacer un recirculado para acelerar la maceración.</span></div>
+    <div class="tw"><table><thead><tr><th>Lote</th><th>Producto</th><th>Tanque</th><th>Desde</th><th>Recirculados</th><th>Estado</th><th></th></tr></thead><tbody>
+    ${m.map(o => { const sg = mrecSig(o), ks = mrecKs(o); return `<tr><td class="mono">${esc(o.lote)}</td><td>${esc(prodE(o))}</td><td>${esc(tqDe(o) || "—")}</td><td class="num">${fd(ymdOf(o.sec.mac.i.f.at))}</td><td class="num">${ks.length}</td><td><span class="chip ${sg ? sg[1] : ""}">${esc(sg ? sg[0] : "En reposo")}</span></td><td><button class="sm" data-act="open" data-id="${esc(o.id)}">Abrir</button></td></tr>`; }).join("")}</tbody></table></div></div>`;
 }
 function ctlBlock(o, L) {
   const s = o.sec || {}, ks = ctlRounds(o);
@@ -1269,7 +1291,7 @@ const ACT = {
     ask("Firmar cierre de elaboración", `<p>Peso neto ${fmt(neto)} kg · rendimiento ${fmt(neto / h.kg * 100, 1)} %</p>`, () => sign(o, ["sec", "cie"], { teo: h.kg, neto, rend: +(neto / h.kg * 100).toFixed(2) })); },
   st: d => { const p = d.p.split("."), obs = V(p.slice(0, -1).join("_") + "_obs"), unP = Math.round(num(V("lle_un")));
     if (p[1] === "lle" && p[2] === "e" && !(unP > 0)) { toast("Completá las unidades producidas antes de finalizar el llenado."); return; }
-    if (["cajrec", "ajrec"].includes(p[1]) && p[3] === "e") { const g = cur().sec?.[p[1]]?.[p[2]]?.i; if (g && clockMin(new Date().toISOString()) - clockMin(g.f.at) < 10) { toast("La recirculación tiene que durar al menos 10 minutos."); return; } }
+    if (["cajrec", "ajrec", "mrec"].includes(p[1]) && p[3] === "e") { const g = cur().sec?.[p[1]]?.[p[2]]?.i; if (g && clockMin(new Date().toISOString()) - clockMin(g.f.at) < 10) { toast("La recirculación tiene que durar al menos 10 minutos."); return; } }
     if (p[1] === "rec" && p[2] === "e") { const g = cur().sec?.rec?.i; if (g && clockMin(new Date().toISOString()) - clockMin(g.f.at) < 10) { toast("La recirculación tiene que durar al menos 10 minutos."); return; } } ask(d.w, `<p>Hora: <b>${fhm(new Date().toISOString())}</b></p>`, () => { const o = cur(); let v = p[p.length - 1] === "e" && obs ? { obs } : {};
       if ((p[1] === "rec" && p[2] === "i") || (["cajrec", "ajrec", "mrec"].includes(p[1]) && p[3] === "i")) { const f = V("rec_eq") || filtroElabDef(); if (f) v = { eq: f }; }
       if (p[1] === "lle" && p[2] === "i" && planOf(o).linea) v = { eqs: eqArea(planOf(o).linea, true) };
@@ -1284,6 +1306,10 @@ const ACT = {
       aj = rows.map(r => ({ t: r.t, c: r.c.toUpperCase(), d: INS[r.c.toUpperCase()] || "", q: num(r.q) })); }
     ask(S.cres === "AJUSTAR" ? "Firmar control: requiere ajuste" : "Firmar control: no requiere ajuste", aj ? `<p>${aj.map(x => `${esc(x.c)} · ${fmt(x.q)} kg`).join("<br>")}</p>` : "<p>El operario podrá recircular.</p>",
       async () => { const v = { res: S.cres, obs }; if (aj) v.aj = aj; const ok = await sign(cur(), ["sec", "ctl", d.n], v); if (ok) { S.cres = null; S.ajd = null; } return ok; }); },
+  mrecsi: d => { S.mrecSi = { ...(S.mrecSi || {}), [d.k]: true }; render(); },
+  mrecno: d => { S.mrecNo = { ...(S.mrecNo || {}), [d.k]: true }; render(); },
+  mrecmu: d => { const obs = V("mrecmu_obs_" + d.n), apto = d.v === "APTO";
+    ask("Firma Calidad · muestra del recirculado " + d.n, `<p>Resultado: <b>${apto ? "Está para aprobar" : "Sigue macerando"}</b></p>`, () => sign(cur(), ["sec", "mrecmu", d.n], { res: d.v, obs })); },
   macok: () => ask("Dar OK e iniciar maceración", `<p>Hora: <b>${fhm(new Date().toISOString())}</b></p>`, () => sign(cur(), ["sec", "mac", "i"], { ok: true })),
   dic: d => { const den = num(V("dic_den")), obs = V("dic_obs"); let aj = null;
     if (S.dres === "A AJUSTAR") { const rows = (S.ajd?.rows || []).filter(r => r.t || r.c || r.q);
@@ -1639,7 +1665,7 @@ function pasoE(o) {
     if (!last) return ["Espera control de Calidad", "warn"];
     const nn = ks[ks.length - 1]; return !s.caj?.[nn]?.fin ? ["Ajuste pedido por Calidad", "warn"] : !s.cajrec?.[nn]?.e ? ["Recirculación del ajuste", "ac"] : ["Ajuste hecho · revisión de Calidad", "warn"]; }
   if (!s.mac?.i) return ["Espera OK de Calidad para macerar", "warn"];
-  if (!ld) { const mk = Object.keys(s.mrec || {}); const lm = mk.length ? s.mrec[Math.max(...mk.map(Number))] : null; return lm && !lm.e ? ["Recirculado de macerado", "ac"] : ["Macerando · espera dictamen", "ac"]; }
+  if (!ld) { const mk = Object.keys(s.mrec || {}); const lm = mk.length ? s.mrec[Math.max(...mk.map(Number))] : null; return mrecSig(o) || ["Macerando · espera dictamen", "ac"]; }
   if (ld.e.v.res === "A AJUSTAR") return !s.aj?.[ld.n]?.fin ? ["Ajuste pedido por Calidad", "warn"] : !s.ajrec?.[ld.n]?.e ? ["Recirculación del ajuste", "ac"] : ["Ajuste hecho · espera dictamen", "warn"];
   if (ld.e.v.res === "RECHAZADO") return ["Rechazada", "bad"];
   if (!s.presea) return ["Aprobada · carga en Presea", "ok"];
@@ -2156,12 +2182,12 @@ function limBlock(o, L, key, opts) {
       html += `<div class="line"><div class="kv"><div><span class="lbl">Equipo</span><b>${esc(v.eqs.map(eqName).join(", "))}</b></div><div><span class="lbl">Inicio</span><b class="num">${fd(v.fecha)} ${esc(v.ini)}</b></div><div><span class="lbl">En curso</span><b class="num">${fmt(mins, 0)} min</b></div></div>${sigLine(raw.i, "Inicio")}
         ${puede ? `<div class="row" style="align-items:flex-end"><label class="field" style="flex:0 1 190px"><span class="lbl">Alcohol usado (kg)</span><input id="${id("kg")}" data-keep="1" inputmode="decimal" placeholder="0,0"></label>
           ${loteCampo(id("lt"), "ALCKG", "Lote del alcohol", "flex:0 1 190px")}
-          <label class="check" style="flex:2 1 230px;border:0;justify-content:flex-start;gap:8px" title="Se registra igual por ANMAT, pero no descuenta alcohol del stock"><input type="checkbox" id="${id("ast")}" ${mismoAroma(o, key, v) ? "checked" : ""} style="width:22px;min-height:22px"><span>* Mismo aroma (no se usó alcohol)</span></label>
+          <label class="check" style="flex:2 1 230px;border:0;justify-content:flex-start;gap:8px"><input type="checkbox" id="${id("ast")}" ${mismoAroma(o, key, v) ? "checked" : ""} style="width:22px;min-height:22px"><span>* Mismo aroma</span></label>
           <label class="field" style="flex:3 1 240px"><span class="lbl">Observación (opcional)</span><input id="${id("obs")}" placeholder="Ej.: limpieza de cañería y bomba"></label>
           <button class="pri" data-act="limfin" data-k="${key}" data-n="${n}">Finalizar limpieza</button></div>
           <p class="note" style="margin:0">La hora de fin se toma al firmar. El alcohol pasa solo a la planilla semanal (Form 302). Si no usaste alcohol, poné 0.</p>` : pend("Limpieza en curso.")}</div>`;
       return; }
-    html += `<div class="line"><div class="kv"><div><span class="lbl">Equipo</span><b>${esc(v.eqs.map(eqName).join(", "))}</b></div><div><span class="lbl">Fecha</span><b>${fd(v.fecha)}</b></div><div><span class="lbl">Horario</span><b class="num">${esc(v.ini)} a ${esc(v.fin)}</b></div><div><span class="lbl">Alcohol (${esc(v.cod || alcCod())})</span><b class="num">${fmt(v.kg || 0, 1)} kg${v.ast ? " *" : ""}${v.lote ? ` · lote ${esc(v.lote)}` : ""}</b>${v.ast ? `<span class="note">* mismo aroma: no descuenta del stock</span>` : ""}</div><div><span class="lbl">Vence</span><b>${fd(addDias(v.fecha, LIM_VENCE_DIAS))}</b></div></div>
+    html += `<div class="line"><div class="kv"><div><span class="lbl">Equipo</span><b>${esc(v.eqs.map(eqName).join(", "))}</b></div><div><span class="lbl">Fecha</span><b>${fd(v.fecha)}</b></div><div><span class="lbl">Horario</span><b class="num">${esc(v.ini)} a ${esc(v.fin)}</b></div><div><span class="lbl">Alcohol (${esc(v.cod || alcCod())})</span><b class="num">${fmt(v.kg || 0, 1)} kg${v.ast ? " *" : ""}${v.lote ? ` · lote ${esc(v.lote)}` : ""}</b>${v.ast ? `<span class="note">* mismo aroma</span>` : ""}</div><div><span class="lbl">Vence</span><b>${fd(addDias(v.fecha, LIM_VENCE_DIAS))}</b></div></div>
       ${v.obs ? `<p class="note">Obs.: ${esc(v.obs)}</p>` : ""}${raw.f ? sigLine(raw, "Limpió") : sigLine(raw.i, "Inicio") + sigLine(raw.e, "Fin")}
       ${ok ? sigLine(ok, "Aprobó (Supervisor)") : L && can("supervisor") ? `<div class="bar"><span class="note">Falta la aprobación del supervisor.</span><button class="sp" data-act="limok" data-id="${esc(o.id)}" data-k="${key}" data-n="${n}">Aprobar limpieza</button></div>` : `<p class="note">Pendiente de aprobación del supervisor.</p>`}</div>`;
   });
@@ -2209,7 +2235,7 @@ Object.assign(ACT, {
     if (!(kg >= 0)) { toast("Ingresá los kg de alcohol (0 si no usaste)."); return; }
     if (kg > 0 && !lote) { toast("Ingresá el lote del alcohol que usaste."); return; }
     const ast = !!document.getElementById(id("ast"))?.checked, v = { kg: +kg.toFixed(1), cod: alcCod(), lote, obs, ...(ast ? { ast: true } : {}) };
-    ask("Finalizar limpieza", `<p>Fin: <b>${hmOf(new Date().toISOString())}</b> · ${fmt(v.kg, 1)} kg de alcohol${ast ? " *" : ""}${lote ? " · lote " + esc(lote) : ""}</p>${ast ? `<p class="note">* Mismo aroma: queda registrada pero no descuenta alcohol del stock.</p>` : ""}`, () => sign(o, ["sec", key, d.n, "e"], v));
+    ask("Finalizar limpieza", `<p>Fin: <b>${hmOf(new Date().toISOString())}</b> · ${fmt(v.kg, 1)} kg de alcohol${ast ? " *" : ""}${lote ? " · lote " + esc(lote) : ""}</p>`, () => sign(o, ["sec", key, d.n, "e"], v));
   },
 });
 
@@ -2689,7 +2715,7 @@ async function orderPdf(o) {
     const ld = lastDic(o), dicFinal = ld && ld.e.v.res !== "A AJUSTAR";
     sec(6, "Macerado", s.mac?.e || dicFinal ? "Completo" : s.mac?.i ? "En reposo" : "Pendiente");
     if (s.mac?.i) firmas([["Inicio (OK de Calidad)", s.mac.i], [s.mac.e ? "Fin" : "Fin (con dictamen)", s.mac.e || (dicFinal ? ld.e : null)]]);
-    if (s.mrec) T({ head: [["Recirculado", "Inicio", "Fin", "Duración", "Realizó"]], body: Object.keys(s.mrec).map(Number).sort((a, b) => a - b).map(n => { const g = s.mrec[n]; return [n, g.i ? fdt(g.i.f.at) : "—", g.e ? fdt(g.e.f.at) : "en curso", durTxt(g), g.i ? who(g.i.f) : "—"]; }) });
+    if (s.mrec) T({ head: [["Recirculado", "Inicio", "Fin", "Duración", "Realizó", "Muestra Calidad"]], body: Object.keys(s.mrec).map(Number).sort((a, b) => a - b).map(n => { const g = s.mrec[n], mu = s.mrecmu?.[n]; return [n, g.i ? fdt(g.i.f.at) : "—", g.e ? fdt(g.e.f.at) : "en curso", durTxt(g), g.i ? who(g.i.f) : "—", mu ? `${mu.v.res === "APTO" ? "Para aprobar" : "Sigue macerando"} (${who(mu.f)})` : "—"]; }) });
     sec(7, "Cierre en Presea", s.presea ? "Cargada" : "Pendiente");
     if (s.presea) { kv(s.presea.v.asset ? [["Archivo", s.presea.v.name], ["Tamaño", fsize(s.presea.v.size)], ["Huella SHA-256", s.presea.v.sha || "—", { fontSize: 6 }]] : [["N° orden", s.presea.v.ord], ["N° recepción", s.presea.v.rec]], s.presea.v.asset ? 1 : 2); firmas([["Supervisor", s.presea]]); }
     sec(8, "Dictamen de Calidad", ld ? ld.e.v.res : "Pendiente");
