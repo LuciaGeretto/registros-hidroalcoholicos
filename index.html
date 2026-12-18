@@ -2414,7 +2414,11 @@ function verStock() { return !!(S.uid || S.plant || myRoles().size); }
 function puedeStock() { return S.write && !S.preview && myRoles().size > 0; }
 const loteInt = (pre, ymd) => ymd ? pre + ymd.slice(8, 10) + ymd.slice(5, 7) + ymd.slice(2, 4) : "";
 const ts0 = iso => new Date(iso).getTime();
-function stDocs(t) { return (S.alcList || []).filter(a => a.st?.f && (!t || a.st.v.t === t)).map(a => ({ id: a.id, v: a.st.v, f: a.st.f, ts: ts0(a.st.f.at) })).sort((a, b) => a.ts - b.ts); }
+function stAll() { return (S.alcList || []).filter(a => a.st?.f).map(a => ({ id: a.id, v: a.st.v, f: a.st.f, ts: ts0(a.st.f.at) })); }
+// una corrección es un registro nuevo con v.corrige = id del anterior: el anterior deja de contar y la corrección ocupa su lugar en el tiempo
+function stDocs(t) { const all = stAll(), by = Object.fromEntries(all.map(d => [d.id, d])), rep = new Set(all.filter(d => d.v.corrige).map(d => d.v.corrige));
+  const base = d => { let x = d, g = 0; while (x.v.corrige && by[x.v.corrige] && g++ < 30) x = by[x.v.corrige]; return x; };
+  return all.filter(d => !rep.has(d.id) && (!t || d.v.t === t)).map(d => d.v.corrige ? { ...d, ts: base(d).ts, corr: by[d.v.corrige] || null } : d).sort((a, b) => a.ts - b.ts); }
 // pesadas de un insumo en las órdenes de elaboración (formulación + ajustes)
 function consPes(cod) {
   const out = [];
@@ -2561,7 +2565,7 @@ function aguaMedForm(s) {
     <div class="row" style="align-items:flex-end"><label class="field"><span class="lbl">Observación</span><input id="am_o" placeholder="Ej.: visual 8:20" data-keep="1"></label><button class="pri" data-act="aguamed">Firmar control</button></div></div>`;
 }
 function alcStockView() {
-  const s = alcSim(), P = puedeStock(), fx = S.stForm, d = alcDens(), ing = stDocs("alcing").reverse();
+  const s = alcSim(), P = puedeStock(), fx = S.stForm, d = alcDens(), ing = stDocs("alcing").sort((a, b) => (b.v.fecha || "").localeCompare(a.v.fecha || "") || b.ts - a.ts);
   const m0 = S.view.stm || today().slice(0, 7), mov = s.movs.filter(m => ymdOf(new Date(m.ts).toISOString()).slice(0, 7) === m0);
   const pct = Math.max(0, s.l) / ALC_CAP * 100;
   return `<p class="note" style="margin:0">Saldos de alcohol (P13 Form 51). Tanque enterrado de ${fmt(ALC_CAP, 0)} L. Se descuenta solo lo que se pesa en las órdenes de elaboración y la utilización de alcohol (limpiezas, aceites, sahumerios, etc.). Las limpiezas marcadas con * (mismo aroma) no descuentan. Densidad ${fmt(d, 4)} kg/L.</p>
@@ -2582,9 +2586,10 @@ function alcStockView() {
       <label class="field" style="flex:0 1 130px"><span class="lbl">Grado alcohólico</span><input id="ai_g" inputmode="decimal" placeholder="95,5" data-keep="1"></label>
       <label class="field" style="flex:0 1 150px"><span class="lbl">N° remito</span><input id="ai_r" data-keep="1"></label>
       <button class="pri" data-act="alcing">Firmar ingreso</button></div><p class="note" style="margin:0">El lote interno se arma con la fecha: ACddmmaa. Pasa a ser el lote en uso.</p></div>` : ""}
-    <h3>Ingresos</h3>
-    ${ing.length ? `<div class="tw card"><table><thead><tr><th>Fecha recepción</th><th>Proveedor</th><th>Lote</th><th class="r">Cant. recibida (L)</th><th class="r">Grado</th><th>N° remito</th><th>Lote interno</th><th>Registró</th></tr></thead><tbody>
-      ${ing.slice(0, 15).map(x => `<tr><td>${fd(x.v.fecha)}</td><td>${esc(x.v.prov)}</td><td class="mono">${esc(x.v.loteP)}</td><td class="r num">${fmt(x.v.l, 0)}</td><td class="r num">${fmt(x.v.grado, 1)}</td><td class="mono">${esc(x.v.rem || "—")}</td><td class="mono"><b>${esc(x.v.lote)}</b>${x.v.hist ? ` <span class="chip">planilla</span>` : ""}</td><td class="note">${esc(whoW(x.f))}</td></tr>`).join("")}</tbody></table></div>` : `<div class="card empty">No hay ingresos registrados.</div>`}
+    ${alcCorrForm()}${stImpView()}
+    <div class="bar"><h3 style="margin:0">Ingresos</h3><span class="sp"></span>${P && canAny("supervisor", "calidad") ? `<label class="btn sm" style="cursor:pointer">Importar planilla Form 51 (Excel)<input type="file" id="st_imp" accept=".xlsx,.xlsm,.xls" hidden></label>` : ""}</div>
+    ${ing.length ? `<div class="tw card"><table><thead><tr><th>Fecha recepción</th><th>Proveedor</th><th>Lote</th><th class="r">Cant. recibida (L)</th><th class="r">Grado</th><th>N° remito</th><th>Lote interno</th><th>Registró</th><th></th></tr></thead><tbody>
+      ${ing.slice(0, S.view.stIngAll ? 500 : 15).map(x => `<tr><td>${fd(x.v.fecha)}</td><td>${esc(x.v.prov)}</td><td class="mono">${esc(x.v.loteP)}</td><td class="r num">${fmt(x.v.l, 0)}</td><td class="r num">${fmt(x.v.grado, 1)}</td><td class="mono">${esc(x.v.rem || "—")}</td><td class="mono"><b>${esc(x.v.lote)}</b>${x.v.hist ? ` <span class="chip">planilla</span>` : ""}${x.corr ? ` <span class="chip warn" title="${esc("Antes: lote " + (x.corr.v.loteP || "") + " · " + (x.corr.v.lote || "") + (x.v.motivo ? " · " + x.v.motivo : ""))}">corregido</span>` : ""}</td><td class="note">${esc(whoW(x.f))}${x.corr && x.v.motivo ? `<br>Motivo: ${esc(x.v.motivo)}` : ""}</td><td>${P && canAny("supervisor", "calidad") ? `<button class="sm" data-act="alccorr" data-id="${esc(x.id)}">Corregir</button>` : ""}</td></tr>`).join("")}</tbody></table></div>${ing.length > 15 ? `<button class="sm ghost" data-act="stingall">${S.view.stIngAll ? "Ver menos" : `Ver los ${ing.length} ingresos`}</button>` : ""}` : `<div class="card empty">No hay ingresos registrados.</div>`}
     <h3>Mediciones con regla</h3>
     ${s.meds.length ? `<div class="tw card"><table><thead><tr><th>Fecha</th><th class="r">Y (mm)</th><th class="r">Litros tabla</th><th class="r">Según registros</th><th class="r">Diferencia (L)</th><th class="r">Error</th><th>Obs.</th><th>Midió</th></tr></thead><tbody>
       ${s.meds.slice().reverse().slice(0, 20).map(m => `<tr><td class="num">${fdt2(m.ts)}</td><td class="r num">${fmt(m.v.mm, 0)}</td><td class="r num">${fmt(m.v.l, 0)}</td><td class="r num">${m.teo == null ? "—" : fmt(m.teo, 0)}</td><td class="r num">${m.teo == null ? "Saldo inicial" : fmt(m.v.l - m.teo, 0)}</td><td class="r num">${m.teo == null || !m.v.l ? "" : fmt((m.v.l - m.teo) / m.v.l * 100, 2) + " %"}</td><td class="note">${esc(m.v.obs || "")}</td><td class="note">${esc(whoW(m.f))}</td></tr>`).join("")}</tbody></table></div>` : `<div class="card empty">Todavía no hay mediciones.</div>`}
@@ -2630,6 +2635,83 @@ Object.assign(ACT, {
   stxls: () => { const s = alcSim(), m0 = S.view.stm || today().slice(0, 7), d = alcDens(), r = s.movs.filter(m => ymdOf(new Date(m.ts).toISOString()).slice(0, 7) === m0);
     xlsBajar(`P13_Form51_saldos_alcohol_${m0}.xlsx`, "SALDOS ALCOHOL", "P13 Form 51", ["FECHA", "LITROS ALCOHOL", "KG ALCOHOL", "LOTE", "N° REMITO PORTA", "OBSERVACIONES", "TIPO MOVIMIENTO", "SALDO (L)"],
       r.map(m => [fdt2(m.ts), m.l == null ? "" : +m.l.toFixed(1), m.kg != null ? m.kg : m.l != null ? +(m.l * d).toFixed(1) : "", m.lote || "", m.rem || "", m.det, m.tipo, Math.round(m.st)]), [[`Mes ${m0.slice(5)}/${m0.slice(0, 4)} · densidad ${d} kg/L`]]); },
+});
+/* ----- corregir un ingreso de alcohol mal cargado ----- */
+function alcCorrForm() {
+  const x = S.alcCorr && stDocs("alcing").find(d => d.id === S.alcCorr); if (!x || !puedeStock()) return "";
+  const v = x.v;
+  return `<div class="card hd"><h3>Corregir ingreso de alcohol</h3><p class="note" style="margin:0">El registro firmado no se borra: queda guardado y se reemplaza por este, con el motivo y tu firma. El lote interno se arma con la fecha (ACddmmaa).</p>
+    <div class="row" style="align-items:flex-end">
+      <label class="field" style="flex:0 1 170px"><span class="lbl">Fecha de recepción</span><input id="ac_f" type="date" value="${esc(v.fecha)}" data-keep="1"></label>
+      <label class="field" style="flex:1 1 180px"><span class="lbl">Proveedor</span><input id="ac_p" value="${esc(v.prov)}" data-keep="1"></label>
+      <label class="field" style="flex:0 1 150px"><span class="lbl">Lote</span><input id="ac_lp" value="${esc(v.loteP)}" data-keep="1"></label>
+      <label class="field" style="flex:0 1 150px"><span class="lbl">Cant. recibida (L)</span><input id="ac_l" inputmode="decimal" value="${esc(String(v.l ?? ""))}" data-keep="1"></label>
+      <label class="field" style="flex:0 1 130px"><span class="lbl">Grado alcohólico</span><input id="ac_g" inputmode="decimal" value="${esc(v.grado == null ? "" : String(v.grado))}" data-keep="1"></label>
+      <label class="field" style="flex:0 1 150px"><span class="lbl">N° remito</span><input id="ac_r" value="${esc(v.rem || "")}" data-keep="1"></label></div>
+    <div class="row" style="align-items:flex-end"><label class="field"><span class="lbl">Motivo de la corrección</span><input id="ac_m" placeholder="Ej.: lote mal cargado" data-keep="1"></label>
+      <button data-act="alccorrx">Cancelar</button><button class="pri" data-act="alccorrok">Firmar corrección</button></div>
+    <p class="note" style="margin:0">Los lotes que ya quedaron firmados en pesadas y limpiezas no cambian; desde ahora la app usa el lote corregido.</p></div>`;
+}
+/* ----- importar la planilla P13 Form 51 (Saldos de alcohol) ----- */
+function xlsYmd(v) {
+  if (v == null || v === "") return "";
+  if (typeof v === "number") { const d = new Date(Math.round((v - 25569) * 864e5)); return d.toISOString().slice(0, 10); }
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  const t = String(v).trim(); let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t); if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/.exec(t); if (m) { const y = m[3].length === 2 ? "20" + m[3] : m[3]; return `${y}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`; }
+  return "";
+}
+async function stImport(file) {
+  if (!file) return;
+  try {
+    const X = await loadXlsx(), wb = X.read(await file.arrayBuffer(), { type: "array" }), warn = [];
+    const sh = n => wb.Sheets[Object.keys(wb.Sheets).find(k => normH(k) === normH(n))];
+    const ing = [], ws = sh("Ingresos");
+    if (ws) { const rows = rowsOf(X, ws), H = findHeader(rows, ["FECHA RECEPCION", "PROVEEDOR", "LOTE"]);
+      if (H) { const h = H.h, ci = p => h.findIndex(x => p(x)), cF = ci(x => x === "FECHA RECEPCION"), cP = ci(x => x === "PROVEEDOR"), cL = ci(x => x === "LOTE"), cC = ci(x => x.startsWith("CANT")), cG = ci(x => x.startsWith("GRADO")), cR = ci(x => x.includes("REMITO"));
+        rows.slice(H.i + 1).forEach(r => { const fecha = xlsYmd(r[cF]), loteP = String(r[cL] ?? "").trim(), l = num(r[cC]); if (!fecha || !loteP || !(l > 0)) return;
+          ing.push({ fecha, prov: String(r[cP] ?? "").trim() || "PORTA HNOS SA", loteP, l, grado: num(r[cG]) > 0 ? num(r[cG]) : null, rem: cR >= 0 ? String(r[cR] ?? "").trim() : "", lote: loteInt("AC", fecha) }); }); }
+      else warn.push("La hoja Ingresos no tiene los encabezados FECHA RECEPCIÓN, PROVEEDOR y LOTE."); }
+    else warn.push("No encontré la hoja Ingresos.");
+    let med = null; const wc = sh("Consumos");
+    if (wc) { const rows = rowsOf(X, wc), H = findHeader(rows, ["FECHA MEDICION"]);
+      if (H) { const cF = H.h.indexOf("FECHA MEDICION"), cY = H.h.findIndex(x => x.startsWith("Y")); rows.slice(H.i + 1).forEach(r => { const fecha = xlsYmd(r[cF]), mm = num(r[cY]); if (fecha && mm >= 0 && mm < ALC_TABLA.length) med = { fecha, mm, l: Math.round(alcLitros(mm)) }; }); } }
+    const ya = stDocs("alcing"), esta = x => ya.some(d => d.v.lote === x.lote && String(d.v.loteP) === String(x.loteP));
+    ing.forEach(x => x.nuevo = !esta(x));
+    if (!ing.length && !med) warn.push("No encontré ingresos ni mediciones para importar.");
+    S.stImp = { nombre: file.name, ing, med, warn, conMed: !alcSim().ini }; render();
+  } catch (e) { toast("No se pudo leer el Excel."); }
+}
+function stImpView() {
+  const m = S.stImp; if (!m || !puedeStock()) return ""; const nuevos = m.ing.filter(x => x.nuevo);
+  return `<div class="card hd"><h3>Importar ${esc(m.nombre)}</h3>
+    ${m.warn.map(w => `<div class="banner warn">${esc(w)}</div>`).join("")}
+    ${m.ing.length ? `<p class="note" style="margin:0">${m.ing.length} ingresos en la planilla · <b>${nuevos.length} nuevos</b> (los demás ya están cargados). Se registran como antecedentes: dan el lote en uso pero no suman stock, porque el stock sale de la medición con regla.</p>
+      <div class="tw"><table><thead><tr><th>Fecha recepción</th><th>Proveedor</th><th>Lote</th><th class="r">Cant. (L)</th><th class="r">Grado</th><th>Remito</th><th>Lote interno</th><th></th></tr></thead><tbody>
+      ${m.ing.slice().reverse().map(x => `<tr${x.nuevo ? "" : ` style="opacity:.55"`}><td>${fd(x.fecha)}</td><td>${esc(x.prov)}</td><td class="mono">${esc(x.loteP)}</td><td class="r num">${fmt(x.l, 0)}</td><td class="r num">${x.grado ? fmt(x.grado, 1) : "—"}</td><td class="mono">${esc(x.rem || "—")}</td><td class="mono"><b>${esc(x.lote)}</b></td><td>${x.nuevo ? `<span class="chip ok">Nuevo</span>` : `<span class="chip">Ya cargado</span>`}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    ${m.med ? `<label class="check" style="justify-content:flex-start;gap:10px;border:0"><input type="checkbox" id="stimp_med" ${m.conMed ? "checked" : ""} style="width:22px;min-height:22px"><span>Registrar también la última medición de la planilla como saldo del stock: <b>${fd(m.med.fecha)} · ${fmt(m.med.mm, 0)} mm = ${fmt(m.med.l, 0)} L</b></span></label>
+      <p class="note" style="margin:0">Marcalo solo si después de esa medición no se cargó nada en la app; si no, conviene medir de nuevo con la regla.</p>` : ""}
+    <div class="bar"><span class="sp"></span><button data-act="stimpx">Cancelar</button><button class="pri" data-act="stimpok" ${nuevos.length || m.med ? "" : "disabled"}>Importar y firmar</button></div></div>`;
+}
+document.addEventListener("change", e => { if (e.target && e.target.id === "st_imp") { stImport(e.target.files?.[0]); e.target.value = ""; } });
+Object.assign(ACT, {
+  stingall: () => { S.view.stIngAll = !S.view.stIngAll; render(); },
+  alccorr: d => { S.alcCorr = d.id; S.stForm = null; render(); window.scrollTo(0, 0); },
+  alccorrx: () => { S.alcCorr = null; render(); },
+  alccorrok: () => { const x = stDocs("alcing").find(d => d.id === S.alcCorr); if (!x) return;
+    const fecha = V("ac_f"), prov = V("ac_p"), loteP = V("ac_lp"), l = num(V("ac_l")), grado = num(V("ac_g")), rem = V("ac_r"), motivo = V("ac_m");
+    if (!fecha || !prov || !loteP) { toast("Completá fecha, proveedor y lote."); return; } if (!(l > 0)) { toast("Ingresá los litros recibidos."); return; } if (!motivo) { toast("Escribí el motivo de la corrección."); return; }
+    const lote = loteInt("AC", fecha), v = { t: "alcing", fecha, prov, loteP, l, grado: grado > 0 ? grado : null, rem, lote, corrige: x.id, motivo, ...(x.v.hist ? { hist: true } : {}) };
+    ask("Corregir ingreso de alcohol", `<p>Antes: lote ${esc(x.v.loteP)} · <span class="mono">${esc(x.v.lote)}</span> · ${fmt(x.v.l, 0)} L</p><p>Ahora: lote <b>${esc(loteP)}</b> · <b class="mono">${esc(lote)}</b> · ${fmt(l, 0)} L</p><p class="note">Motivo: ${esc(motivo)}</p>`,
+      async () => { const ok = await stSign(v); if (ok) S.alcCorr = null; return ok; }, "Firmar corrección"); },
+  stimpx: () => { S.stImp = null; render(); },
+  stimpok: () => { const m = S.stImp; if (!m) return; const nuevos = m.ing.filter(x => x.nuevo), conMed = !!document.getElementById("stimp_med")?.checked && m.med;
+    ask("Importar planilla de alcohol", `<p>${nuevos.length} ingresos nuevos como antecedentes${conMed ? ` y la medición del ${fd(m.med.fecha)} (${fmt(m.med.l, 0)} L) como saldo` : ""}.</p>`, async () => {
+      S.quietSign = true; let ok = true;
+      try { for (const x of nuevos) { ok = await stSign({ t: "alcing", fecha: x.fecha, prov: x.prov, loteP: x.loteP, l: x.l, grado: x.grado, rem: x.rem, lote: x.lote, hist: true, imp: m.nombre }); if (!ok) break; }
+        if (ok && conMed) ok = await stSign({ t: "alcmed", mm: m.med.mm, l: m.med.l, obs: `Importada de ${m.nombre} · medición del ${fd(m.med.fecha)}` }); }
+      finally { S.quietSign = false; }
+      if (ok) { S.stImp = null; toast("Planilla importada."); } return ok; }, "Importar y firmar"); },
 });
 /* ---------- PDF de la orden (jsPDF + autoTable) ---------- */
 const REVS = {
