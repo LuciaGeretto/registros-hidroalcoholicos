@@ -126,6 +126,8 @@ td input{min-height:38px;padding:6px 8px;font-size:15px}
 .modal{position:fixed;inset:0;background:rgb(0 0 0 / .45);display:grid;place-items:center;z-index:20;padding:max(16px,env(safe-area-inset-left,0px))}
 .modal .card{max-width:480px;width:100%;padding:18px;display:grid;gap:12px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:30;font-size:14px;max-width:calc(100% - 32px)}
+#salen,.salen{min-width:0}#salen .tw{max-width:680px}#salen:empty{display:none}.salen td .sm{white-space:nowrap}
+.agt{border-left:5px solid var(--warn)}.agt.ag{border-left-color:var(--bad)}.agt.no{border-left-color:var(--accent)}.agtb{flex:1 1 100%;font-weight:600}.agtp{border-top:1px solid rgb(255 255 255 / .35);padding-top:10px}
 .empty{padding:28px 18px;text-align:center;color:var(--muted)}
 .dev-ok{color:var(--ok);font-weight:600}.dev-bad{color:var(--bad);font-weight:700}.dev-warn{color:var(--warn);font-weight:600}
 .hrow{display:flex;flex-wrap:wrap;gap:12px 36px;align-items:flex-start}
@@ -323,7 +325,7 @@ const INS = DATA.ins, PROP = {}, FAM = {};
 DATA.prop.forEach(p => PROP[p.c] = p);
 DATA.fams.forEach(f => FAM[f.f] = f);
 const MARCAS = { AM: "AM · Airmooding", OS: "OS · Organic Spa", TCS: "TCS · The Candle Shop" }, TIPOS = { ARO: "Aromatizador", DIF: "Difusor" };
-const APP_VERSION = "1.5.0";
+const APP_VERSION = "1.8.1";
 const ROLES = { supervisor: "Supervisor", planificacion: "Planificación", op_elab: "Operario elaboración", op_env: "Operario envasado", deposito: "Depósito", calidad: "Calidad" };
 const ROLE_LBL = { ...ROLES, operario: "Operario (elab. y env.)" };
 const LINEAS = { auto: "Línea automática", semi: "Línea semiautomática" };
@@ -607,7 +609,7 @@ function topBar() {
 function modal() {
   const m = S.modal; if (!m) return "";
   return `<div class="modal" role="dialog" aria-modal="true"><div class="card"><h3>${esc(m.title)}</h3><div>${m.body}</div>
-   <p class="note">Al firmar queda registrado con tu usuario, fecha y hora. Después no se puede modificar; las correcciones se hacen con una observación.</p>
+   ${/velocidades del excel/i.test(S.modal.title) ? "" : `<p class="note">Al firmar queda registrado con tu usuario, fecha y hora. Después no se puede modificar; las correcciones se hacen con una observación.</p>`}
    <div class="bar"><button data-act="mcancel">Cancelar</button><button class="pri sp" data-act="mok" ${S.busy ? "disabled" : ""}>${esc(m.okLabel)}</button></div></div></div>`;
 }
 function body() {
@@ -656,7 +658,7 @@ function card(o) {
   const qty = o.tipo === "E" ? `${fmt(h.kg)} kg` : `${fmt(h.un, 0)} un`;
   return `<button class="card oc oc-t" data-act="open" data-id="${esc(o.id)}"><span class="t ${o.tipo === "V" ? "v" : ""}">${o.tipo === "E" ? "F37 ELAB" : "F41 ENV"}</span>
    <span class="l">${esc(o.lote || "—")}</span><span class="chip ${c}">${esc(e)}</span>${miniTank(o)}
-   <span class="d">${esc(o.tipo === "E" ? o.cod : (h.fin || o.cod))} · ${esc(h.det || h.gdesc || "")} · ${qty} · programada ${fd(planOf(o).fecha)}${o.tipo === "V" ? " · " + esc(LINEAS[planOf(o).linea] || "sin línea") : ""} · emitida por ${esc(nm(o.por))}</span></button>`;
+   <span class="d">${esc(o.tipo === "E" ? o.cod : (h.fin || o.cod))} · ${esc(h.det || h.gdesc || "")} · ${qty} · programada ${fd(planOf(o).fecha)}${o.tipo === "V" ? " · " + esc(LINEAS[planOf(o).linea] || "sin línea") + (agtViva(o) && agtVig(o) ? " · <b>" + esc(agtCorto(o)) + "</b>" : "") : ""} · emitida por ${esc(nm(o.por))}</span></button>`;
 }
 
 /* ---------- usuarios ---------- */
@@ -726,7 +728,7 @@ function new41View() {
   return `<div class="bar"><button class="sm" data-act="go" data-s="list">← Volver</button><h2>Nueva orden de envasado</h2><span class="step">P08 · Form 41</span></div>
   <div class="card hd" data-draft="1">
    <label class="field"><span class="lbl">Lote de granel aprobado por Calidad</span><select id="v_gl" data-dr="gl"><option value="">Elegí el lote…</option>
-    ${gs.map(o => `<option value="${o.id}" ${d.gl === o.id ? "selected" : ""}>${esc(o.lote)} · ${esc(o.cod)} · T${esc(tqDe(o) || "?")} · quedan ≈ ${fmt(tanque(o).resto, 0)} kg</option>`).join("")}
+    ${gs.map(o => `<option value="${o.id}" ${d.gl === o.id ? "selected" : ""}>${esc(o.lote)} · ${esc(o.cod)} · T${esc(tqDe(o) || "?")} · quedan ≈ ${fmt(tanque(o).resto, 0)} kg${(c => c.ab.length ? ` · libres ≈ ${fmt(c.libre, 0)} kg` : "")(salenCalc(o))}</option>`).join("")}
     <option value="_m" ${d.gl === "_m" ? "selected" : ""}>Otro lote (cargar a mano)</option></select></label>
    ${d.gl === "_m" ? `<div class="grid"><label class="field"><span class="lbl">N° de lote</span><input id="v_ml" class="mono" value="${esc(d.ml)}" data-dr="ml" placeholder="281026-TBV4"></label>
      <label class="field"><span class="lbl">Granel</span><select id="v_mc" data-dr="mc"><option value="">Elegí…</option>${DATA.prop.map(p => `<option value="${p.c}" ${d.mc === p.c ? "selected" : ""}>${p.c}</option>`).join("")}</select></label></div>` : ""}
@@ -737,11 +739,13 @@ function new41View() {
     <label class="field"><span class="lbl">Letra/s de aroma</span><input id="v_ar" class="mono" value="${esc(d.ar)}" data-dr="ar" ${FAM[d.fam]?.fix ? "disabled" : ""}></label>
     <label class="field"><span class="lbl">Unidades solicitadas</span><input id="v_un" inputmode="numeric" value="${esc(d.un)}" data-dr="un"></label>
     <label class="field"><span class="lbl">Línea de envasado</span><select id="v_lin" data-dr="linea"><option value="">Elegí la línea…</option>${Object.entries(LINEAS).map(([k, v]) => `<option value="${k}" ${d.linea === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
-    <label class="field"><span class="lbl">Velocidad (un/min)</span><input id="v_vel" inputmode="decimal" value="${esc(d.vel || "")}" data-dr="vel" placeholder="${velTx(velTabla(d.fam, d.linea)) || "Sin cargar"}"></label>
+    <label class="field"><span class="lbl">Vel. para cumplimiento (un/min)</span><input id="v_vel" inputmode="decimal" value="${esc(d.vel || "")}" data-dr="vel" placeholder="${velTx(velTabla(d.fam, d.linea)) || "Según la gente"}"><span class="note">Según la gente en packaging. No cambia el OEE.</span></label>
     <label class="field"><span class="lbl">Fecha programada</span><input id="v_pf" type="date" value="${esc(d.pfecha || d.fecha)}" data-dr="pfecha"></label>
     <label class="field"><span class="lbl">Densidad a 15 °C (g/mL)</span><input id="v_den" inputmode="decimal" value="${esc(d.den)}" data-dr="den" ${d.gl && d.gl !== "_m" && densDe(S.orders[d.gl] || {}) ? "readonly" : ""}>${d.gl && d.gl !== "_m" && densDe(S.orders[d.gl] || {}) ? `<span class="note">Registrada por Calidad en el dictamen</span>` : ""}</label>
+    ${agtCampos(d)}
 </div>
    ${FAM[d.fam]?.nota ? `<p class="note">${esc(FAM[d.fam].nota)}</p>` : ""}
+   <div id="salen">${salen41()}</div>
    <div id="prev">${prev41()}</div></div>`;
 }
 const FAM_TIPO = { W85: "DIF", W73: "DIF", WN73: "DIF", W47: "DIF", W63: "ARO", W43: "ARO", W78: "DIF", WN08: "DIF", A53: "ARO", A51: "ARO", A66: "DIF", A18: "DIF", A56: "DIF", A95: "ARO", A108: "ARO", A109: "DIF", A111: "ARO", A112: "DIF", TERKOS07: "ARO", TERKOS08: "ARO" };
@@ -786,6 +790,7 @@ function prev41() {
       <div><span class="lbl">EAN 13</span><b class="mono">${esc(mm[1] || "—")}</b></div><div><span class="lbl">DUN 14</span><b class="mono">${esc(mm[2] || "—")}</b></div>
       <div><span class="lbl">Bultos teóricos</span><b>${caja ? fmt(num(caja.q), 0) : "—"}</b></div></div>
     ${dupl ? `<div class="banner warn">Ya hay una orden de envasado de ${esc(fin)} con este lote. Revisá que no sea un duplicado.</div>` : ""}
+    ${salenAviso(c)}${agtAviso(c)}
     ${!(c.den > 0) ? `<div class="banner warn">Falta la densidad. Sin densidad no se calcula el peso objetivo del control de frascos.</div>` : ""}
     ${tbl("prim", d.prim, "Envasado primario · insumos")}${c.F.s.length || d.sec.length ? tbl("sec", d.sec, "Envasado secundario · insumos") : ""}
     <div class="bar"><span class="note">Revisá los códigos antes de emitir: salen de la planilla del producto y del ABM.</span><button class="pri sp" data-act="emit41">Emitir orden</button></div>`;
@@ -851,6 +856,7 @@ function orderView(o, RO) {
       <div><span class="lbl">Tanque N°</span><b>${esc(tqDe(o) || "—")}</b></div><div><span class="lbl">Recepción Presea</span><b>${esc(preseaTxt(o))}</b></div></div>`}
     ${sigLine(o.em, "Emitió")}
     ${RO ? "" : planEditor(o)}
+    ${RO ? "" : agtBloque(o)}
     ${o.tipo === "E" ? kgBanner(o, RO) : ""}
     ${o.sec?.vac ? `<div class="banner">Tanque vaciado.${o.sec.vac.v.obs ? " " + esc(o.sec.vac.v.obs) : ""}${sigLine(o.sec.vac)}</div>` : ""}
     ${o.sec?.anu ? `<div class="banner bad"><b>Orden anulada.</b> Motivo: ${esc(o.sec.anu.v.motivo)}${sigLine(o.sec.anu)}</div>` : ""}</div>`;
@@ -1281,9 +1287,10 @@ const ACT = {
     const clean = a => a.filter(r => r.c).map(r => ({ c: r.c.trim().toUpperCase(), d: r.d || INS[r.c.trim().toUpperCase()] || "", k: r.k ?? null, q: num(r.q) || 0 }));
     const prim = clean(d.prim), sec = clean(d.sec), caja = sec.find(r => isCaja(r.d));
     const h = { fecha: d.fecha, eid: c.eid, gcod: c.gcod, gdesc: c.gdesc, fam: c.F.f, ar: c.A, zz, fin, det: mm[0] || DATA.pres[fin] || DATA.pres[zz] || "", marca: c.F.m, ml: c.F.ml, un: c.un,
-      den: c.den > 0 ? c.den : null, capg: c.den > 0 ? +(c.den * c.F.ml).toFixed(2) : null, ean: mm[1] || "", dun: mm[2] || "", vto: vtoDeLote(c.lote), prim, sec, bul: caja ? caja.q : null };
+      den: c.den > 0 ? c.den : null, capg: c.den > 0 ? +(c.den * c.F.ml).toFixed(2) : null, ean: mm[1] || "", dun: mm[2] || "", vto: vtoDeLote(c.lote), prim, sec, bul: caja ? caja.q : null, ...(d.agota ? { agota: d.agota === "1" } : {}), ...(d.agota === "0" && (d.para || "").trim() ? { para: d.para.trim() } : {}) };
     if (!d.linea) { toast("Elegí la línea de envasado."); return; }
-    ask("Emitir orden de envasado " + fin, `<p>Lote <b class="mono">${esc(c.lote)}</b> · ${fmt(c.un, 0)} un · ${prim.length + sec.length} insumos</p>`, async () => {
+    if (!d.agota) { toast("Indicá si esta orden tiene que agotar el tanque."); $("#v_agota")?.focus(); return; }
+    ask("Emitir orden de envasado " + fin, `<p>Lote <b class="mono">${esc(c.lote)}</b> · ${fmt(c.un, 0)} un · ${prim.length + sec.length} insumos</p><p>${d.agota === "1" ? "Agota el tanque." : `No agota el tanque.${h.para ? " Se guarda para: " + esc(h.para) + "." : ""}`}</p>`, async () => {
       const id = "V-" + c.lote + "-" + fin + "-" + rid().slice(-4);
       const ok = await sign({ id }, ["em"], h, { tipo: "V", creado: new Date().toISOString(), por: S.uid, lote: c.lote, cod: fin, plan: { fecha: d.pfecha || d.fecha, seq: nextSeq("V", d.pfecha || d.fecha, d.linea), linea: d.linea, vel: num(d.vel) > 0 ? num(d.vel) : null } });
       if (ok) { S.view = { ...S.view, s: "order", id }; S.draft = null; } return ok;
@@ -1394,7 +1401,7 @@ const ACT = {
     try { if (S.assets?.fetch) { await S.dl.save({ filename: v.name || "recepcion_presea.pdf", data: await S.assets.fetch(v.asset) }); return; } const r = await fetch("/_blob/" + v.asset); if (!r.ok) throw new Error("http"); await S.dl.save({ filename: v.name || "recepcion_presea.pdf", data: await r.blob() }); }
     catch (e) { if (e?.code === "declined") return; const u = spPreseaUrl(S.orders[d.id]); if (u) { window.open(u, "_blank", "noopener"); return; } toast("No se pudo descargar el PDF. Probá con Ver PDF."); } },
   tqv: d => { const o = cur(), si = d.v === "1", tq = tqDe(o) || "";
-    ask(si ? `Tanque ${tq} vacío` : `Tanque ${tq} con granel`, `<p>${si ? "El tanque quedó vacío. El supervisor va a cargar el scrap de granel." : "El tanque sigue con granel. No se carga scrap en esta orden."}</p>`, () => sign(o, ["sec", "tqv"], { vacio: si, tq })); },
+    ask(si ? `Tanque ${tq} vacío` : `Tanque ${tq} con granel`, `<p>${si ? "El tanque quedó vacío. El supervisor va a cargar el scrap de granel." : "El tanque sigue con granel. No se carga scrap en esta orden."}</p>${(a => a && a.agota !== si ? `<div class="banner warn">La orden indicaba ${a.agota ? "agotar el tanque" : "no agotar el tanque"}. Confirmá solo si es lo que pasó.</div>` : "")(agtVig(o))}`, () => sign(o, ["sec", "tqv"], { vacio: si, tq })); },
   scrap: () => { const o = cur(), un = Math.round(num(V("sc_un")) || 0), kg = num(V("sc_kg")) || 0; if (un < 0 || kg < 0) { toast("Los valores no pueden ser negativos."); return; }
     const tot = un * avgG(o).g / 1000 + kg;
     ask("Firmar scrap de granel", `<p>${fmt(un, 0)} un + ${fmt(kg, 2)} kg = <b>${fmt(tot, 2)} kg</b> a descontar del tanque ${esc(tqDe(o) || "")}</p>`, async () => { const e = granelDe(o), antes = e ? tanque(e).resto : 0, ok = await sign(o, ["sec", "scrap"], { un, kg });
@@ -1466,10 +1473,12 @@ function onDraft(b, typing) {
   if (k === "gl") { const o = S.orders[d.gl]; if (o) { d.ar = PROP[o.cod]?.a || ""; d.marca = o.em.v.marca; const dn = densDe(o); d.den = dn ? String(dn) : ""; } render(); }
   if (k === "mc") { d.ar = PROP[d.mc]?.a || ""; d.marca = PROP[d.mc]?.m; const a = $("#v_ar"); if (a) a.value = d.ar; }
   if (k === "fam" && FAM[d.fam]) { const gp = PROP[draft41Calc().gcod]; const A = gp ? famAr(FAM[d.fam], gp.a) : null; if (FAM[d.fam].fix) d.ar = FAM[d.fam].fix; else if (A) d.ar = A; }
-  if (k === "fam" || k === "linea") { const el = $("#v_vel"); if (el) el.placeholder = velTx(velTabla(d.fam, d.linea)) || "Sin cargar"; }
+  if (k === "fam" || k === "linea") { const el = $("#v_vel"); if (el) el.placeholder = velTx(velTabla(d.fam, d.linea)) || "Según la gente"; }
   if (["gl", "mc", "fam", "ar", "un"].includes(k)) { regenBom(); if (k === "fam") render(); else $("#prev").innerHTML = prev41(); }
   else if (!typing) $("#prev").innerHTML = prev41();
   else if (k === "den" || k === "ml") $("#prev").innerHTML = prev41();
+  if (k === "agota") render();
+  if (k === "den") { const el = $("#salen"); if (el) el.innerHTML = salen41(); }
 }
 /* ---------- tanques ---------- */
 function verTanques() { return ownerEff() || ["planificacion", "supervisor", "calidad", "op_elab", "op_env", "operario"].some(r => myRoles().has(r)); }
@@ -1634,8 +1643,8 @@ function tqCard(o, dup) {
        ${r.v.sec?.scrap && r.sc > 0 ? `<tr><td class="note">Scrap ${esc(r.v.em.v.fin)}</td><td class="r num">${r.v.sec.scrap.v.un ? fmt(r.v.sec.scrap.v.un, 0) + " un" : "—"}</td><td class="r num">−${fmt(r.sc, 2)}</td></tr>` : ""}`).join("")}
      <tr><td><b>Peso actual</b></td><td class="r num">${done.length ? fmt(done.reduce((a, r) => a + r.un, 0), 0) + " un envasadas" : ""}</td><td class="r num"><b>${fmt(t.resto, 1)}</b></td></tr>
      </tbody></table></div>`; })()}
-   ${last && last.a.g > 0 && t.resto > 0 ? `<p class="note">Alcanza para ≈ <b>${fmt(Math.floor(t.resto * 1000 / last.a.g), 0)} un</b> de ${esc(last.v.em.v.fin)} (${fmt(last.a.g, 1)} g/un, ${last.a.src}).</p>` : ""}
-   ${curso.length ? `<p class="note"><span class="chip ac">Envasando</span> ${curso.map(r => esc(r.v.em.v.fin)).join(", ")}: aparece acá cuando el operario firma las unidades netas.</p>` : ""}
+   ${densDe(o) && t.resto > 0 && famsPara(PROP[o.cod]).length ? salenBlock(o) : last && last.a.g > 0 && t.resto > 0 ? `<p class="note">Alcanza para ≈ <b>${fmt(Math.floor(t.resto * 1000 / last.a.g), 0)} un</b> de ${esc(last.v.em.v.fin)} (${fmt(last.a.g, 1)} g/un, ${last.a.src}).</p>` : ""}
+   ${curso.length && !(densDe(o) && t.resto > 0 && famsPara(PROP[o.cod]).length) ? `<p class="note"><span class="chip ac">Envasando</span> ${curso.map(r => esc(r.v.em.v.fin)).join(", ")}: aparece acá cuando el operario firma las unidades netas.</p>` : ""}
    ${can("supervisor") ? `<button class="sm ghost" data-act="vac" data-id="${esc(o.id)}" style="justify-self:start">Marcar tanque vacío</button>` : ""}
    </div>
   </article>`;
@@ -1806,7 +1815,7 @@ function planEditor(o) {
   const p = planOf(o);
   return `<div class="row" style="align-items:flex-end"><label class="field" style="flex:0 1 180px"><span class="lbl">Fecha programada</span><input id="pf_${esc(o.id)}" type="date" value="${esc(p.fecha)}" data-plf="${esc(o.id)}" data-fixed="1"></label>
     ${o.tipo === "V" ? `<label class="field" style="flex:0 1 220px"><span class="lbl">Línea</span><select id="pl_${esc(o.id)}" data-asl="${esc(o.id)}"><option value="">Sin línea</option>${Object.entries(LINEAS).map(([k, v]) => `<option value="${k}" ${p.linea === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>` : ""}
-    ${o.tipo === "V" ? `<label class="field" style="flex:0 1 160px"><span class="lbl">Velocidad (un/min)</span><input id="pv_${esc(o.id)}" inputmode="decimal" value="${esc(p.vel ? String(p.vel).replace(".", ",") : "")}" data-plv="${esc(o.id)}" data-fixed="1" placeholder="${velTx(+o.sec?.lle?.i?.v?.vel || velTabla(o.em.v.fam, p.linea)) || "Sin cargar"}"></label>` : ""}
+    ${o.tipo === "V" ? `<label class="field" style="flex:0 1 230px"><span class="lbl">Vel. para cumplimiento (un/min)</span><input id="pv_${esc(o.id)}" inputmode="decimal" value="${esc(p.vel ? String(p.vel).replace(".", ",") : "")}" data-plv="${esc(o.id)}" data-fixed="1" placeholder="${velTx(+o.sec?.lle?.i?.v?.vel || velTabla(o.em.v.fam, p.linea)) || "Sin cargar"}"></label>` : ""}
     ${o.tipo === "E" && !o.sec?.ver ? `<label class="field" style="flex:0 1 160px"><span class="lbl">Tanque previsto</span><input id="pt_${esc(o.id)}" value="${esc(p.tq || "")}" data-plt="${esc(o.id)}" data-fixed="1" list="dl_tq">${dlTanques()}</label>` : ""}
     <span class="note">Posición ${p.seq === 999 ? "—" : p.seq} en el día.</span></div>`;
 }
@@ -2004,7 +2013,8 @@ function datosView() {
     <div class="kv"><div><span class="lbl">Catálogo en uso</span><b>${c ? "Actualizado " + fdt(c.at) : "El que vino con la app (planillas Rev. 08)"}</b></div>${c ? `<div><span class="lbl">Subió</span><b>${esc(nm(c.by))}</b></div><div><span class="lbl">Archivos</span><b>${esc((c.files || []).join(" · "))}</b></div>` : ""}<div><span class="lbl">Graneles</span><b class="num">${DATA.prop.length}</b></div></div>
     <ul class="instr"><li><b>P08 Form 37 (Orden de Elaboración)</b>: se lee la hoja PROPORCIONES (graneles, % de alcohol y esencia, código de esencia).</li>
       <li><b>P08 Form 41 (Orden de Envasado)</b>: se leen ABM-HIDRO (descripción de insumos), M-MAT (EAN y DUN) y ABM-PRESEA (descripción de productos).</li>
-      <li>Abrí y guardá el Excel antes de subirlo, para que los valores calculados queden grabados. Podés subir uno o los dos a la vez.</li></ul>
+      <li><b>Velocidades</b>: se leen las hojas Línea automática y Línea semiautomática (código y velocidad en un/min).</li>
+      <li>Abrí y guardá el Excel antes de subirlo, para que los valores calculados queden grabados. Podés subir varios a la vez.</li></ul>
     <div class="row"><label class="field" style="flex:3 1 260px"><span class="lbl">Planillas (.xlsx)</span><input id="up_files" type="file" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple data-fixed="1"></label>
       <button class="pri" data-act="upread" ${S.busy ? "disabled" : ""}>Leer planillas</button></div>
   </div>${prev}
@@ -2017,19 +2027,24 @@ Object.assign(ACT, {
   upread: async () => {
     const files = [...(document.getElementById("up_files")?.files || [])];
     if (!files.length) { toast("Elegí al menos una planilla."); return; }
-    S.busy = true; toast("Leyendo planillas…");
+    S.busy = true; toast("Leyendo planillas…"); let vel = null;
     try {
-      const X = await loadXlsx(), up = { files: files.map(f => f.name), warn: [] };
+      const X = await loadXlsx(), up = { files: [], warn: [] };
       for (const f of files) {
         const wb = X.read(await f.arrayBuffer(), { type: "array" });
         if (wb.Sheets["PROPORCIONES"]) { const p = parseProporciones(X, wb, up.warn); if (p) up.prop = p; }
         if (wb.Sheets["ABM-HIDRO"] || wb.Sheets["M-MAT"]) Object.assign(up, parse41(X, wb, up.warn));
-        if (!wb.Sheets["PROPORCIONES"] && !wb.Sheets["ABM-HIDRO"] && !wb.Sheets["M-MAT"]) up.warn.push(`${f.name}: no tiene las hojas PROPORCIONES, ABM-HIDRO ni M-MAT.`);
+        const cat = wb.Sheets["PROPORCIONES"] || wb.Sheets["ABM-HIDRO"] || wb.Sheets["M-MAT"], hv = wb.SheetNames.some(velHoja);
+        if (hv && (!cat || Object.keys(velLeer(X, wb).v).length)) vel = f;
+        if (hv && !cat) continue;
+        up.files.push(f.name);
+        if (!cat) up.warn.push(`${f.name}: no tiene las hojas PROPORCIONES, ABM-HIDRO ni M-MAT, ni las de velocidad (Línea automática y Línea semiautomática).`);
       }
       if (up.prop && !up.prop.length) { up.warn.push("No se encontraron graneles válidos; se conserva la lista actual."); delete up.prop; }
-      S.upload = up;
+      if (up.files.length) S.upload = up;
     } catch (e) { toast(e?.message === "lib" ? "No se pudo cargar el lector de Excel. Revisá la conexión." : "No se pudo leer el archivo (" + (e?.message || "error") + ")."); }
     S.busy = false; render();
+    if (vel) { if (ownerEff()) await velImportar(vel); else toast("Las velocidades las carga la supervisora dueña de la app."); }
   },
   upcancel: () => { S.upload = null; render(); },
   upsave: async () => {
@@ -2895,6 +2910,7 @@ async function orderPdf(o) {
     etapaPdf("pri", h.prim, "Envasado primario · insumos y unidades", h.un, "Unidades netas", "un");
     if (h.sec && h.sec.length) etapaPdf("sec", h.sec, "Envasado secundario · insumos y bultos", h.bul, "Bultos netos", "bultos");
     sec(n++, "Vaciado del tanque y scrap", s.scrap ? "Firmado" : s.tqv ? (s.tqv.v.vacio ? "Falta scrap" : "Quedó granel") : "Pendiente");
+    if (agtVig(o)) { const a = agtVig(o); kv([["Indicación para el tanque", a.agota ? "Agotar" : "No agotar" + (a.para ? ". Se guarda para: " + a.para : "")]], 1); if (a.e) firmas([["Cambió la indicación", a.e]]); }
     if (s.tqv) { kv([[`Tanque ${s.tqv.v.tq || tqDe(o) || ""}`, s.tqv.v.vacio ? "Se vació" : "Quedó granel (sin scrap en esta orden)"]], 1); firmas([["Indicó", s.tqv]]); }
     if (s.scrap) { kv([["Unidades descartadas", fmt(s.scrap.v.un, 0) + " un"], ["Granel perdido", fmt(s.scrap.v.kg, 2) + " kg"], ["Total descontado", fmt(scrapKg(o), 2) + " kg"]]); firmas([["Supervisor", s.scrap]]); }
     sec(n++, "Conciliación de materiales", s.consig?.supervisor ? "Cerrada" : s.con ? "Firmada" : "Pendiente");
@@ -2957,25 +2973,27 @@ function parList(o) {
 }
 const parAbierta = o => parList(o).find(p => !p.b) || null;
 const enLlenado = o => o.tipo === "V" && !o.sec?.anu && !!o.sec?.lle?.i && !o.sec.lle.e;
-/* velocidad: la de la orden si se puso una distinta; si no, la que quedó fijada al arrancar; si no, la tabla por producto y línea */
+/* velocidad de línea (OEE): la que quedó fijada al arrancar o, antes, la de la tabla por producto y línea. No depende de la gente.
+   velocidad para cumplimiento: la que se pone en la orden según la gente de packaging; si no se pone, vale la de línea. */
 function velTabla(fam, linea) { const v = +S.velcfg?.[fam]?.[linea]; return v > 0 ? v : null; }
-function velDe(o) { return +o.plan?.vel || +o.sec?.lle?.i?.v?.vel || velTabla(o.em?.v?.fam, planOf(o).linea); }
+function velOee(o) { return +o.sec?.lle?.i?.v?.vel || velTabla(o.em?.v?.fam, planOf(o).linea); }
+function velDe(o) { return +o.plan?.vel || velOee(o); }
 const velTx = v => v ? String(v).replace(".", ",") : "";
-function velInicio(o) { const v = velDe(o); return v ? { vel: v } : {}; }
+function velInicio(o) { const v = velOee(o); return v ? { vel: v } : {}; }
 function velEditor() {
   const ed = ownerEff(), fs = DATA.fams, n = fs.filter(f => Object.keys(LINEAS).some(l => velTabla(f.f, l))).length;
-  return `<section class="sec" id="velcard"><header><h3>Velocidad por producto y línea</h3><span class="chip">${n} de ${fs.length} con velocidad</span></header><div class="secb">
-    <p class="note" style="margin:0">En unidades por minuto. Cada orden toma sola la velocidad de su línea y queda fija al iniciar el llenado, así un cambio en esta tabla no modifica lo ya hecho. Dejá vacío si el producto no se hace en esa línea.${ed ? "" : " La carga la supervisora dueña de la app."}</p>
+  return `<section class="sec" id="velcard"><header><h3>Velocidad de línea por producto (OEE)</h3><span class="chip">${n} de ${fs.length} con velocidad</span></header><div class="secb">
+    <p class="note" style="margin:0">En unidades por minuto. Es la velocidad que se usa para el OEE y no depende de cuánta gente haya. Cada orden toma sola la de su línea y queda fija al iniciar el llenado, así un cambio en esta tabla no modifica lo ya hecho. Dejá vacío si el producto no se hace en esa línea.${ed ? "" : " La carga la supervisora dueña de la app."}</p>
     <div class="tw"><table><thead><tr><th>Código</th><th>Producto</th>${Object.values(LINEAS).map(l => `<th>${l}</th>`).join("")}</tr></thead><tbody>
     ${fs.map(f => `<tr><td class="mono">${esc(f.f)}</td><td>${esc(f.n)}</td>${Object.keys(LINEAS).map(l => `<td>${ed ? `<input id="vt_${esc(f.f)}_${l}" inputmode="decimal" style="width:100px" value="${velTx(velTabla(f.f, l))}" data-vt="${esc(f.f)}" data-l="${l}" aria-label="${esc(f.f)} ${LINEAS[l]}">` : velTx(velTabla(f.f, l)) || "—"}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
-    ${ed ? `<div class="bar"><button class="pri sp" data-act="velsave" ${S.busy ? "disabled" : ""}>Guardar velocidades</button></div>` : ""}</div></section>`;
+    ${ed ? `<div class="bar"><label class="btn sm" style="cursor:pointer">Cargar desde Excel<input type="file" id="vel_file" accept=".xlsx,.xlsm,.xls" hidden data-fixed="1"></label>${S.dl ? `<button class="sm ghost" data-act="velxls">Descargar plantilla</button>` : ""}<button class="pri sp" data-act="velsave" ${S.busy ? "disabled" : ""}>Guardar velocidades</button></div>` : ""}</div></section>`;
 }
 function parCalc(o, now = Date.now()) {
   const l = o.sec?.lle; if (!l?.i) return null;
   const ini = parMs(l.i.f), fin = l.e ? parMs(l.e.f) : null, end = fin || Math.max(now, ini);
   const ps = parList(o).filter(p => p.m !== PAR_ERR), par = ps.reduce((s, p) => s + Math.max(0, Math.min(p.b || end, end) - p.a), 0);
   const mar = Math.max(0, end - ini - par), vel = velDe(o), un = l.e ? prodUn(o) : null;
-  return { ini, fin, end, ps, par, mar, vel, un, teo: vel ? mar / 6e4 * vel : null, real: un != null && mar > 0 ? un / (mar / 6e4) : null };
+  return { ini, fin, end, ps, par, mar, vel, velO: velOee(o), un, teo: vel ? mar / 6e4 * vel : null, real: un != null && mar > 0 ? un / (mar / 6e4) : null };
 }
 const parCron = ms => { const s = Math.max(0, Math.floor(ms / 1000)), z = n => String(n).padStart(2, "0"); return `${z(Math.floor(s / 3600))}:${z(Math.floor(s / 60) % 60)}:${z(s % 60)}`; };
 const parDur = ms => { const m = Math.floor(ms / 6e4); return ms < 6e4 ? Math.round(ms / 1000) + " s" : m < 60 ? m + " min" : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`; };
@@ -2992,6 +3010,7 @@ function parPanel(o, L) {
       <div><div>${ab ? "Parada hace" : "Desde que arrancó"}</div><div class="and-t" data-tick="${desde}">${parCron(Date.now() - desde)}</div></div></div>
     <div class="and-f">${parFig("Lote", esc(o.lote))}${parFig("Arrancó", parDH(c.ini))}${parFig("Solicitadas", fmt(h.un, 0) + " un")}${c.vel ? parFig("Velocidad", fmt(c.vel, 2) + " un/min") + parFig("Estimado hecho", "≈ " + fmt(Math.min(c.teo, h.un), 0)) + parFig("Fin estimado", ab ? "Parada" : falta > 0 ? parH(Date.now() + falta / c.vel * 6e4) : "Ya debería estar") : ""}${parFig("Paradas", c.ps.length ? `${c.ps.length} · ${parDur(c.par)}` : "0")}</div>
     ${c.vel ? `<div class="and-bar"><i style="width:${Math.min(100, c.teo / h.un * 100).toFixed(1)}%"></i></div>` : `<div class="note">Falta la velocidad de ${esc(h.fam || h.fin)} en esta línea. Se carga en Datos maestros.</div>`}
+    ${agtVig(o) ? `<div class="agtp">${agtTxt(o)}</div>` : ""}
     ${L && !op ? parSinRol() : ""}
     ${op ? `<div class="and-b">${ab ? `<button class="k" data-act="parfin" data-id="${esc(o.id)}" data-k="${ab.id}"${dis}>Volver a arrancar</button>` : `<button data-act="parini" data-id="${esc(o.id)}"${dis}>Marcar parada</button>`}<button data-act="parterm" data-id="${esc(o.id)}"${dis}>Finalizar llenado</button></div>` : ""}
     ${op && sel ? `<div><p style="margin:0 0 8px;font-weight:600">${ab && sel.id === ab.id ? "¿Por qué paró?" : `Motivo de la parada de las ${parH(sel.a)} (${parDur((sel.b || Date.now()) - sel.a)})`}</p>${parMotivos(o, sel, dis)}</div>` : ""}</div>`;
@@ -3004,7 +3023,7 @@ function parBarra(o, L) {
   if (!can("operario")) return "";
   return `<div class="pbar ${ab ? "stop" : ""}" role="region" aria-label="Paradas de línea"><span class="st">${ab ? "Línea parada" : "En marcha"} <b data-tick="${ab ? ab.a : c.ini}">${parCron(Date.now() - (ab ? ab.a : c.ini))}</b></span>
     ${p ? `<select id="pb_mot" data-pbm="${p.id}" data-id="${esc(o.id)}" data-fixed="1" aria-label="Motivo de la parada"${dis}><option value="">${ab ? "¿Por qué paró?" : `Falta el motivo de las ${parH(p.a)}`}</option>${PAR_MOT.map((m, i) => `<option value="${i}" ${p.m === m ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>` : ""}
-    ${ab ? `<button class="k" data-act="parfin" data-id="${esc(o.id)}" data-k="${ab.id}"${dis}>Volver a arrancar</button>` : `<button data-act="parini" data-id="${esc(o.id)}"${dis}>Marcar parada</button>`}<button data-act="parterm" data-id="${esc(o.id)}"${dis}>Finalizar llenado</button></div>`;
+    ${ab ? `<button class="k" data-act="parfin" data-id="${esc(o.id)}" data-k="${ab.id}"${dis}>Volver a arrancar</button>` : `<button data-act="parini" data-id="${esc(o.id)}"${dis}>Marcar parada</button>`}<button data-act="parterm" data-id="${esc(o.id)}"${dis}>Finalizar llenado</button>${agtVig(o) ? `<span class="agtb">${esc(agtCorto(o))}</span>` : ""}</div>`;
 }
 function parMotivos(o, p, dis) { return `<div class="and-m">${PAR_MOT.map((m, i) => `<button data-act="parmot" data-id="${esc(o.id)}" data-k="${p.id}" data-m="${i}" class="${p.m === m ? "on" : ""}"${dis}>${parBr(m)}</button>`).join("")}</div>`; }
 function parTabla(o, L) {
@@ -3022,7 +3041,7 @@ function parBlock(o, L) {
     html = `${op ? `<p class="note" style="margin:0">Marcá las paradas con la barra que queda fija arriba: te sigue por toda la orden.</p>` : L ? parSinRol() : ""}<div class="kv">${[["Arrancó", parDH(c.ini)], ["En marcha", parDur(c.mar)], ["Parado", parDur(c.par)], ["Velocidad", c.vel ? fmt(c.vel, 2) + " un/min" : "Sin cargar"], ...(c.vel ? [["Estimado hecho", `≈ ${fmt(Math.min(c.teo, h.un), 0)} de ${fmt(h.un, 0)} un`], ["Fin estimado", ab ? "Parada" : falta > 0 ? parH(Date.now() + falta / c.vel * 6e4) : "Ya debería estar"]] : [])].map(([a, b]) => `<div><span class="lbl">${a}</span><b class="num">${b}</b></div>`).join("")}</div>`
       + parTabla(o, L) + (sel ? `<div class="and stop"><p style="margin:0;font-weight:600">Motivo de la parada de las ${parH(sel.a)}</p>${parMotivos(o, sel, S.busy ? " disabled" : "")}</div>` : ""); }
   else { const sel = L && can("operario") && parList(o).find(p => p.id === S.parSel);
-    html = `<div class="kv">${[["Tiempo total", parDur(c.end - c.ini)], ["En marcha", parDur(c.mar)], ["Parado", parDur(c.par)], ["Velocidad real", c.real ? fmt(c.real, 1) + " un/min" : "—"], ["Velocidad de la orden", c.vel ? fmt(c.vel, 2) + " un/min" : "—"]].map(([a, b]) => `<div><span class="lbl">${a}</span><b class="num">${b}</b></div>`).join("")}</div>`
+    html = `<div class="kv">${[["Tiempo total", parDur(c.end - c.ini)], ["En marcha", parDur(c.mar)], ["Parado", parDur(c.par)], ["Velocidad real", c.real ? fmt(c.real, 1) + " un/min" : "—"], ["Velocidad de línea (OEE)", c.velO ? fmt(c.velO, 2) + " un/min" : "—"], ...(o.plan?.vel ? [["Velocidad para cumplimiento", fmt(+o.plan.vel, 2) + " un/min"]] : [])].map(([a, b]) => `<div><span class="lbl">${a}</span><b class="num">${b}</b></div>`).join("")}</div>`
       + parTabla(o, L) + (sel ? `<div class="and stop"><p style="margin:0;font-weight:600">Motivo de la parada de las ${parH(sel.a)}</p>${parMotivos(o, sel, S.busy ? " disabled" : "")}</div>` : ""); }
   return secBox("", "Paradas", chip, html);
 }
@@ -3050,7 +3069,7 @@ function paradasView() {
      ${ls.length > 1 ? `<label class="field"><span class="lbl">Línea</span><select id="par_l" data-par="pl" data-fixed="1"><option value="">Todas</option>${Object.entries(LINEAS).map(([k, v]) => `<option value="${k}" ${S.view.pl === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>` : ""}</div>
     ${cs.length ? `<div class="kv">${[["Unidades producidas", fmt(T.u, 0)], ["En marcha", parDur(T.m)], ["Parado", parDur(T.p)], ["Paradas", T.n], ["En marcha sobre el total", fmt(T.m / Math.max(1, T.m + T.p) * 100, 0) + " %"]].map(([a, b]) => `<div><span class="lbl">${a}</span><b class="big">${b}</b></div>`).join("")}</div>
     <div class="tw"><table><thead><tr><th>Lote</th><th>Producto</th><th>Línea</th><th>Arranque</th><th>Fin</th><th class="r">Solicitadas</th><th class="r">Producidas</th><th>Vel. real</th><th>En marcha</th><th>Paradas</th></tr></thead><tbody>
-     ${cs.slice().reverse().map(({ o, c }) => `<tr><td><button class="lnk" data-act="open" data-id="${esc(o.id)}">${esc(o.lote)}</button></td><td class="mono">${esc(o.em.v.fin)}</td><td>${esc((LINEAS[planOf(o).linea] || "Sin línea").replace("Línea ", ""))}</td><td class="num">${parDH(c.ini)}</td><td class="num">${c.fin ? parDH(c.fin) : "en curso"}</td><td class="r num">${fmt(o.em.v.un, 0)}</td><td class="r num">${c.un != null ? fmt(c.un, 0) : "—"}</td><td class="num">${c.real ? fmt(c.real, 1) + (c.vel ? " de " + fmt(c.vel, 2) : "") : "—"}</td><td>${parDur(c.mar)}</td><td>${c.ps.length ? `${c.ps.length} · ${parDur(c.par)}${c.ps.some(p => !p.m) ? ` <span class="chip warn">Falta motivo</span>` : ""}` : "Ninguna"}</td></tr>`).join("")}</tbody></table></div>
+     ${cs.slice().reverse().map(({ o, c }) => `<tr><td><button class="lnk" data-act="open" data-id="${esc(o.id)}">${esc(o.lote)}</button></td><td class="mono">${esc(o.em.v.fin)}</td><td>${esc((LINEAS[planOf(o).linea] || "Sin línea").replace("Línea ", ""))}</td><td class="num">${parDH(c.ini)}</td><td class="num">${c.fin ? parDH(c.fin) : "en curso"}</td><td class="r num">${fmt(o.em.v.un, 0)}</td><td class="r num">${c.un != null ? fmt(c.un, 0) : "—"}</td><td class="num">${c.real ? fmt(c.real, 1) + (c.velO ? " de " + fmt(c.velO, 2) : "") : "—"}</td><td>${parDur(c.mar)}</td><td>${c.ps.length ? `${c.ps.length} · ${parDur(c.par)}${c.ps.some(p => !p.m) ? ` <span class="chip warn">Falta motivo</span>` : ""}` : "Ninguna"}</td></tr>`).join("")}</tbody></table></div>
     ${ms.length ? `<div class="lbl">Tiempo parado por motivo</div>${ms.map(([k, [t, n]]) => `<div class="par-mb"><span>${esc(k)} <span class="muted">(${n} ${n === 1 ? "vez" : "veces"})</span></span><b class="num">${parDur(t)}</b><i style="width:${(t / ms[0][1][0] * 100).toFixed(1)}%"></i></div>`).join("")}` : ""}` : `<p class="note">No hay envasados en esas fechas.</p>`}</div></section>`;
 }
 async function parXls(nombre, hojas) {
@@ -3079,7 +3098,7 @@ Object.assign(ACT, {
   parmot: async d => { const o = S.orders[d.id], p = o && parList(o).find(x => x.id === d.k), m = PAR_MOT[+d.m]; S.ctx = "V"; if (!p || !can("operario")) return; if (p.m === m) { S.parSel = null; render(); return; } const ok = await parSign(o, ["sec", "par", p.id, "m", String(p.nm + 1)], { m }, "Motivo registrado."); if (ok) { S.parSel = null; render(); } },
   parsel: d => { S.parSel = S.parSel === d.k ? null : d.k; render(); document.querySelector(".and-m")?.scrollIntoView({ block: "center" }); },
   "parterm": d => { const o = S.orders[d.id], a = parAbierta(o); S.ctx = "V";
-    ask("Fin de llenado", `<p>Lote <b class="mono">${esc(o.lote)}</b> · ${esc(o.em.v.fin)} · ${fmt(o.em.v.un, 0)} un solicitadas</p>${a ? `<p class="note">La línea está parada: la parada se cierra con esta misma hora.</p>` : ""}
+    ask("Fin de llenado", `<p>Lote <b class="mono">${esc(o.lote)}</b> · ${esc(o.em.v.fin)} · ${fmt(o.em.v.un, 0)} un solicitadas</p>${agtVig(o) ? `<p>${agtTxt(o)}</p>` : ""}${a ? `<p class="note">La línea está parada: la parada se cierra con esta misma hora.</p>` : ""}
       <label class="field"><span class="lbl">Unidades producidas</span><input id="par_un" inputmode="numeric" autocomplete="off"></label><label class="field" style="margin-top:10px"><span class="lbl">Observación (opcional)</span><input id="par_ob" autocomplete="off"></label>`, async () => {
       const un = Math.round(num(V("par_un").replace(/[.\s](?=\d{3}(\D|$))/g, ""))), obs = V("par_ob"); if (!(un > 0)) { toast("Completá las unidades producidas."); return false; }
       if (!(await cerrarParada(o, ["sec", "lle", "e"]))) return false; return sign(o, ["sec", "lle", "e"], obs ? { obs, un } : { un }); }); },
@@ -3089,8 +3108,8 @@ Object.assign(ACT, {
     if (mal) { toast(`Revisá ${mal}: la velocidad tiene que ser un número mayor que cero.`); return; }
     S.busy = true; try { await S.db.doc("cfg/velocidades").set({ v: m, by: S.uid, at: new Date().toISOString() }); document.querySelectorAll("[data-vt]").forEach(e => TOUCHED.delete(e.id)); S.busy = false; toast("Velocidades guardadas."); } catch (e) { S.busy = false; toast("No se pudieron guardar las velocidades."); } },
   parxls: () => { const { d0, d1, rows } = parFiltro(); if (!rows.length) { toast("No hay envasados en esas fechas."); return; }
-    parXls(`Paradas_hidroalcoholicos_${d0}${d1 !== d0 ? "_a_" + d1 : ""}.xlsx`, [["Órdenes", [["Línea", "Lote", "Código alfa", "Detalle", "Solicitadas", "Producidas", "Velocidad orden (un/min)", "Velocidad real (un/min)", "Arranque", "Fin", "Min totales", "Min en marcha", "Min parada", "Cantidad de paradas"],
-      ...rows.map(o => { const c = parCalc(o); return [LINEAS[planOf(o).linea] || "Sin línea", o.lote, o.em.v.fin, o.em.v.det, o.em.v.un, c.un, c.vel, c.real ? +c.real.toFixed(2) : null, parFH(c.ini), parFH(c.fin), parMin(c.end - c.ini), parMin(c.mar), parMin(c.par), c.ps.length]; })]],
+    parXls(`Paradas_hidroalcoholicos_${d0}${d1 !== d0 ? "_a_" + d1 : ""}.xlsx`, [["Órdenes", [["Línea", "Lote", "Código alfa", "Detalle", "Solicitadas", "Producidas", "Velocidad de línea para OEE (un/min)", "Velocidad para cumplimiento (un/min)", "Velocidad real (un/min)", "Arranque", "Fin", "Min totales", "Min en marcha", "Min parada", "Cantidad de paradas"],
+      ...rows.map(o => { const c = parCalc(o); return [LINEAS[planOf(o).linea] || "Sin línea", o.lote, o.em.v.fin, o.em.v.det, o.em.v.un, c.un, c.velO, c.vel, c.real ? +c.real.toFixed(2) : null, parFH(c.ini), parFH(c.fin), parMin(c.end - c.ini), parMin(c.mar), parMin(c.par), c.ps.length]; })]],
       ["Paradas", [["Línea", "Lote", "Código alfa", "Desde", "Hasta", "Minutos", "Motivo", "Registró"], ...rows.flatMap(o => { const c = parCalc(o); return c.ps.map(p => [LINEAS[planOf(o).linea] || "Sin línea", o.lote, o.em.v.fin, parFH(p.a), parFH(p.b), parMin(Math.min(p.b || c.end, c.end) - p.a), p.m || "Sin motivo", who(p.p.i.f)]); })]]]); },
   paroee: () => { const f = parFiltro(), ls = parLineas(), l = S.view.pl || (ls.length === 1 ? ls[0] : ""); if (!l) { toast("Elegí una línea: el Excel de estados es de una sola máquina."); return; } if (!f.rows.length) { toast("No hay envasados en esas fechas."); return; }
     parXls(`Estados_${l}_${f.d0}${f.d1 !== f.d0 ? "_a_" + f.d1 : ""}.xlsx`, [["Sheet1", [["Registro", "Estado", "ID Equipo", "Maquina", "Fecha de inicio", "Fecha de fin", "Observación"], ...parEstados(f.rows).map((x, i) => [i + 1, x[0], 1, l === "auto" ? "MAQUINA1" : "Línea semiautomática", parFH(x[1]), parFH(x[2]), x[3]])]]]); },
@@ -3231,6 +3250,120 @@ function calPendientes() {
   if (!can("calidad")) return ""; const l = S.list.filter(calPend); if (!l.length) return "";
   return `<section class="sec"><header><h3>Envasados para el control final de Calidad</h3><span class="chip warn">${l.length}</span></header><div class="secb">${l.map(o => `<div class="row" style="align-items:center"><span class="mono" style="font-weight:600">${esc(o.lote)}</span><span style="flex:1 1 180px">${esc(o.em.v.fin)} · ${fmt(prodUn(o), 0)} un${calVig(o) ? " · observado, espera corrección" : ""}</span><button class="sm" data-act="calir" data-id="${esc(o.id)}">Controlar</button></div>`).join("")}</div></section>`;
 }
+
+/* ---------- cuánto sale de cada presentación con el granel que queda ---------- */
+// Por presentación: gramos por unidad = peso real promedio si ya se envasó y pesó en este lote; si no, densidad × mL.
+function salenCalc(e, den) {
+  const t = tanque(e), dn = den > 0 ? den : densDe(e), P = PROP[e.cod], resto = Math.max(t.resto, 0);
+  const ab = t.envs.filter(r => r.curso), comp = ab.reduce((a, r) => a + agtKg(r.v), 0), agota = ab.some(r => agtVig(r.v)?.agota), libre = agota ? 0 : Math.max(resto - comp, 0);
+  const rows = famsPara(P).map(f => {
+    const pes = t.envs.filter(r => !r.curso && r.v.em.v.fam === f.f && vals(r.v.sec?.pes?.r).length).pop();
+    const g = pes ? pes.a.g : dn > 0 ? dn * f.ml : 0;
+    const un = g > 0 ? Math.floor(libre * 1000 / g + 1e-6) : null;
+    return { f, g, real: !!pes, un, fin: f.fin.replace("{A}", famAr(f, P.a) || "") };
+  });
+  return { resto, comp, ab, agota, libre, rows, dn };
+}
+function salenBlock(e, den, usar) {
+  const c = salenCalc(e, den); if (!c.rows.length) return "";
+  if (!c.rows.some(r => r.un != null)) return `<p class="note">Falta la densidad para calcular cuántas unidades salen.</p>`;
+  return `<div class="salen"><div class="lbl">Cuánto sale con el granel que queda (aproximado)</div>
+   ${c.ab.length ? `<div class="tw" style="margin:6px 0 8px"><table><thead><tr><th>Granel</th><th>Estado</th><th class="r">kg</th></tr></thead><tbody>
+     <tr><td><b>En el tanque</b></td><td></td><td class="r num">≈ ${fmt(c.resto, 1)}</td></tr>
+     ${c.ab.map(({ v }) => `<tr><td><button class="lnk mono" data-act="open" data-id="${esc(v.id)}">${esc(v.em.v.fin)}</button><div class="note">${fmt(prodUn(v) ?? v.em.v.un, 0)} un${agtVig(v)?.agota ? " · agota el tanque" : ""}</div></td><td>${v.sec?.lle?.e ? "Llenado terminado" : v.sec?.lle?.i ? "Envasando ahora" : "Creada, sin arrancar"}</td><td class="r num">−${fmt(agtKg(v), 1)}</td></tr>`).join("")}
+     <tr><td><b>Libre para otras órdenes</b></td><td></td><td class="r num"><b>≈ ${fmt(c.libre, 1)}</b></td></tr></tbody></table></div>` : ""}
+   <p class="note" style="margin:4px 0 8px">${c.agota ? "Una orden activa está indicada para agotar el tanque: no queda granel para otra presentación." : c.ab.length && !c.libre ? "Las órdenes activas ya usan todo el granel." : `${c.ab.length ? "Con lo que queda libre, si se" : `Quedan ≈ ${fmt(c.resto, 1)} kg. Si se`} usa todo en una sola presentación:`}</p>
+   <div class="tw"><table><thead><tr><th>Presentación</th><th class="r">Unidades</th>${usar ? "<th></th>" : ""}</tr></thead><tbody>
+   ${c.rows.map(r => `<tr><td><b class="mono">${esc(r.fin)}</b><div class="note">${esc(r.f.n)} · ${r.g ? fmt(r.g, 1) + " g/un" + (r.real ? " (peso real)" : "") : "sin densidad"}</div></td>
+     <td class="r num"><b>${r.un == null ? "—" : "≈ " + fmt(r.un, 0)}</b></td>
+     ${usar ? `<td class="r">${r.un > 0 ? `<button class="sm" data-act="salusa" data-f="${esc(r.f.f)}" data-un="${r.un}">Cargar ${fmt(r.un, 0)} un</button>` : ""}</td>` : ""}</tr>`).join("")}</tbody></table></div>
+   <p class="note" style="margin:6px 0 0">No descuenta merma ni fondo de tanque.</p></div>`;
+}
+function salen41() { const d = S.draft, o = d && d.gl !== "_m" && S.orders[d.gl]; return o ? salenBlock(o, num(d.den), true) : ""; }
+function salenAviso(c) {
+  const e = c.eid && S.orders[c.eid]; if (!e || !c.F || !(c.un > 0)) return "";
+  const s = salenCalc(e, c.den), r = s.rows.find(x => x.f.f === c.F.f), g = r?.g || (c.den > 0 ? c.den * c.F.ml : 0); if (!g) return "";
+  const nec = c.un * g / 1000, max = Math.floor(s.libre * 1000 / g + 1e-6);
+  return c.un > max ? `<div class="banner warn">El granel no alcanza: ${fmt(c.un, 0)} un necesitan ≈ ${fmt(nec, 1)} kg y hay ≈ ${fmt(s.libre, 1)} kg libres (≈ ${fmt(max, 0)} un).</div>` : S.draft?.agota === "0" && s.libre - nec < g / 1000 ? `<div class="banner warn">Indicaste dejar granel, pero con ${fmt(c.un, 0)} un no quedaría nada libre en el tanque.</div>` : "";
+}
+Object.assign(ACT, { salusa: d => { const el = { tagName: "SELECT", dataset: { dr: "fam" }, value: d.f }; S.draft.un = d.un; onDraft(el); } });
+
+/* ---------- velocidades desde Excel: una hoja por línea, un renglón por producto ---------- */
+const velNorm = t => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+const velHoja = n => { n = velNorm(n); return /semi/.test(n) ? "semi" : /auto/.test(n) ? "auto" : null; };
+/* acepta el código solo (W63), con aroma (W63P) o el del granel envasado (ZZW63P) */
+function velFam(t) {
+  const c = String(t ?? "").trim().toUpperCase().replace(/^ZZ/, ""); if (!c) return null; if (FAM[c]) return c;
+  return DATA.fams.map(f => f.f).sort((a, b) => b.length - a.length).find(f => c.startsWith(f) && /^[A-Z]{1,3}$/.test(c.slice(f.length))) || null;
+}
+function velLeer(X, wb) {
+  const v = {}, av = [], hojas = [];
+  wb.SheetNames.forEach(n => {
+    const l = velHoja(n); if (!l) return; hojas.push(l);
+    const rows = X.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: "" }), h = rows.findIndex(r => r.some(c => /veloc|un\/min|unidades por (minuto|hora)/.test(velNorm(c))));
+    if (h < 0) { av.push(`Hoja "${n}": no encontré la columna Velocidad.`); return; }
+    const col = rows[h].findIndex(c => /veloc|un\/min|unidades por (minuto|hora)/.test(velNorm(c))), hora = /hora|\/ ?h\b/.test(velNorm(rows[h][col])), vis = {};
+    rows.slice(h + 1).forEach((r, i) => {
+      const cel = r[col]; if (String(cel).trim() === "") return; const x = typeof cel === "number" ? cel : num(String(cel)), f = r.map((c, j) => j === col ? null : velFam(c)).find(Boolean), don = `Hoja "${n}", fila ${h + i + 2}`;
+      if (!f) { av.push(`${don}: no reconozco el producto "${r.filter((c, j) => j !== col && String(c).trim()).join(" ").slice(0, 50)}".`); return; }
+      if (!(x > 0)) { av.push(`${don}: la velocidad de ${f} no es un número mayor que cero.`); return; }
+      const w = +(hora ? x / 60 : x).toFixed(3);
+      if (vis[f] === false) return; if (vis[f] != null && vis[f] !== w) { av.push(`Hoja "${n}": ${f} tiene dos velocidades distintas (${velTx(vis[f])} y ${velTx(w)}). No la cargué.`); vis[f] = false; delete v[f]?.[l]; return; }
+      vis[f] = w; (v[f] = v[f] || {})[l] = w;
+    });
+  });
+  Object.keys(LINEAS).forEach(l => { if (!hojas.includes(l)) av.push(`No hay una hoja con el nombre "${LINEAS[l]}".`); });
+  return { v, av };
+}
+async function velImportar(file) {
+  let R; try { const X = await loadXlsx(); R = velLeer(X, X.read(await file.arrayBuffer(), { type: "array" })); } catch (e) { toast("No se pudo leer el Excel."); return; }
+  const ch = []; DATA.fams.forEach(f => Object.keys(LINEAS).forEach(l => { const n = R.v[f.f]?.[l], a = velTabla(f.f, l); if (n && n !== a) ch.push([f, l, a, n]); }));
+  const leidas = Object.values(R.v).reduce((a, x) => a + Object.keys(x).length, 0), avs = R.av.length ? `<div class="banner warn">${R.av.slice(0, 12).map(esc).join("<br>")}${R.av.length > 12 ? `<br>y ${R.av.length - 12} avisos más` : ""}</div>` : "";
+  if (!ch.length) { ask("Velocidades del Excel", `${avs}<p>${leidas ? "Las velocidades del Excel ya son las que están cargadas. No hay nada para cambiar." : "No encontré ninguna velocidad en el Excel."}</p>`, async () => true, "Cerrar"); return; }
+  ask("Cargar velocidades del Excel", `${avs}<p>${ch.length === 1 ? "Cambia 1 velocidad" : `Cambian ${ch.length} velocidades`} (un/min). Lo que no está en el Excel queda como está.</p><div class="tw" style="max-height:45vh;overflow:auto"><table><thead><tr><th>Producto</th><th>Línea</th><th class="r">Antes</th><th class="r">Ahora</th></tr></thead><tbody>
+    ${ch.map(([f, l, a, n]) => `<tr><td><b class="mono">${esc(f.f)}</b><div class="note">${esc(f.n)}</div></td><td>${LINEAS[l].replace("Línea ", "")}</td><td class="r num">${velTx(a) || "—"}</td><td class="r num"><b>${velTx(n)}</b></td></tr>`).join("")}</tbody></table></div>`, async () => {
+    const m = structuredClone(S.velcfg || {}); ch.forEach(([f, l, , n]) => { (m[f.f] = m[f.f] || {})[l] = n; });
+    try { await S.db.doc("cfg/velocidades").set({ v: m, by: S.uid, at: new Date().toISOString(), src: file.name }); } catch (e) { toast("No se pudieron guardar las velocidades."); return false; }
+    S.velcfg = m; document.querySelectorAll("[data-vt]").forEach(e => TOUCHED.delete(e.id)); toast("Velocidades guardadas."); return true; }, "Guardar velocidades");
+}
+Object.assign(ACT, { velxls: () => parXls("Velocidades_hidroalcoholicos.xlsx", Object.entries(LINEAS).map(([l, n]) => [n, [["Código", "Producto", "Velocidad (un/min)"], ...DATA.fams.map(f => [f.f, f.n, velTabla(f.f, l)])]])) });
+document.addEventListener("change", e => { const b = e.target; if (b.id !== "vel_file" || !b.files?.[0]) return; const f = b.files[0]; b.value = ""; TOUCHED.delete("vel_file"); if (ownerEff()) velImportar(f); });
+
+/* ---------- agotar o no el tanque ----------
+   Se indica al emitir (em.v.agota) y viaja firmado con la orden. Un cambio posterior es otro registro firmado (sec.agt.n): vale el último. */
+function agtVig(o) { const a = o.sec?.agt, ks = a ? Object.keys(a).map(Number).sort((x, y) => x - y) : []; const e = ks.length ? a[ks[ks.length - 1]] : null; return e ? { ...e.v, e } : typeof o.em?.v?.agota === "boolean" ? { agota: o.em.v.agota, para: o.em.v.para || "" } : null; }
+function agtKg(v) { const a = avgG(v), g = /sin densidad/.test(a.src) && densDe(granelDe(v) || {}) ? densDe(granelDe(v)) * v.em.v.ml : a.g; return (prodUn(v) ?? v.em.v.un ?? 0) * g / 1000; }
+function agtOtras(o) { const e = granelDe(o); return e ? envasesDe(e).filter(v => v.id !== o.id && !netEf(v, "pri")) : []; }
+/* kg que tienen que quedar en el tanque cuando esta orden termina */
+function agtQueda(o) { const e = granelDe(o); if (!e) return null; const r = tanque(e).resto - (netEf(o, "pri") ? 0 : agtKg(o)) - agtOtras(o).filter(v => v.sec?.lle?.e).reduce((x, v) => x + agtKg(v), 0); return r > 0.05 ? r : 0; }
+function agtCorto(o) { const a = agtVig(o); if (!a) return ""; if (a.agota) return "Agotar el tanque"; const q = agtQueda(o); return "No agotar" + (q ? `: dejar ≈ ${fmt(q, 0)} kg` : ""); }
+const agtViva = o => o.tipo === "V" && !o.sec?.anu && !o.sec?.tqv && !closed(o);
+function agtTxt(o) {
+  const a = agtVig(o); if (!a) return ""; const tq = tqDe(o), T = tq ? "el tanque " + esc(tq) : "el tanque";
+  if (a.agota) return `<b>Agotar ${T}.</b> Envasá hasta terminar el granel, aunque salgan más o menos de ${fmt(o.em.v.un, 0)} un.`;
+  const q = agtQueda(o), ot = agtOtras(o).filter(v => !v.sec?.lle?.e).map(v => `${esc(v.em.v.fin)} (${fmt(v.em.v.un, 0)} un)`);
+  return `<b>No agotar ${T}.</b> Envasá solo ${fmt(o.em.v.un, 0)} un${q ? ` y dejá ≈ ${fmt(q, 0)} kg` : ""}.${a.para ? ` Se guarda para: ${esc(a.para)}.` : ""}${ot.length ? ` Hay otras órdenes con este granel: ${ot.join(", ")}.` : ""}`;
+}
+function agtBloque(o) {
+  if (!agtViva(o)) return ""; const a = agtVig(o), p = puedePlanificar() || can("supervisor"); if (!a && !p) return `<div class="banner warn agt">No está indicado si hay que agotar el tanque. Preguntale al supervisor antes de terminar.</div>`;
+  return `<div class="banner agt ${a ? (a.agota ? "ag" : "no") : "warn"}">${a ? agtTxt(o) : "Falta indicar si esta orden tiene que agotar el tanque."}${p ? ` <button class="lnk" data-act="agt" data-id="${esc(o.id)}">${a ? "Cambiar" : "Indicar"}</button>` : ""}${a?.e ? sigLine(a.e, "Indicó") : ""}</div>`;
+}
+function agtCampos(d) {
+  return `<label class="field"><span class="lbl">¿Agotar el tanque?</span><select id="v_agota" data-dr="agota"><option value="">Elegí…</option><option value="1" ${d.agota === "1" ? "selected" : ""}>Sí, agotar el tanque</option><option value="0" ${d.agota === "0" ? "selected" : ""}>No, dejar granel</option></select><span class="note">El operario lo ve en la orden.</span></label>
+    ${d.agota === "0" ? `<label class="field"><span class="lbl">Guardar para (opcional)</span><input id="v_para" value="${esc(d.para || "")}" data-dr="para" placeholder="Ej.: A56 de 250 mL"></label>` : ""}`;
+}
+/* avisos al emitir, comparando con las otras órdenes activas del mismo granel */
+function agtAviso(c) {
+  const d = S.draft, e = c.eid && S.orders[c.eid]; if (!e) return ""; const s = salenCalc(e, c.den), out = [], ag = s.ab.filter(r => agtVig(r.v)?.agota);
+  if (ag.length) out.push(`La orden ${ag.map(r => esc(r.v.em.v.fin)).join(", ")} está indicada para agotar este tanque: no va a quedar granel. Cambiá esa indicación si querés envasar otra presentación.`);
+  else if (d.agota === "1" && s.ab.length) out.push(`Hay otras órdenes activas con este granel (${s.ab.map(r => esc(r.v.em.v.fin)).join(", ")}). Si esta agota el tanque, tiene que ser la última.`);
+  return out.map(t => `<div class="banner warn">${t}</div>`).join("");
+}
+Object.assign(ACT, { agt: d => { const o = S.orders[d.id]; if (!o || !agtViva(o) || !(puedePlanificar() || can("supervisor"))) return; const a = agtVig(o);
+  ask("Indicación para el tanque", `<p>Lote <b class="mono">${esc(o.lote)}</b> · ${esc(o.em.v.fin)} · ${fmt(o.em.v.un, 0)} un</p><label class="field"><span class="lbl">¿Agotar el tanque?</span><select id="agt_v"><option value="">Elegí…</option><option value="1" ${a?.agota ? "selected" : ""}>Sí, agotar el tanque</option><option value="0" ${a && !a.agota ? "selected" : ""}>No, dejar granel</option></select></label>
+    <label class="field" style="margin-top:10px"><span class="lbl">Si no se agota, guardar para (opcional)</span><input id="agt_p" autocomplete="off" value="${esc(a?.para || "")}"></label>`, async () => {
+    const v = V("agt_v"), p = V("agt_p"); if (!v) { toast("Elegí si hay que agotar el tanque."); return false; } const n = Math.max(0, ...Object.keys(o.sec?.agt || {}).map(Number)) + 1;
+    return sign(o, ["sec", "agt", String(n)], { agota: v === "1", ...(v === "0" && p ? { para: p } : {}) }); }); } });
 
 /* ---------- Respaldo en SharePoint (solo versión independiente) ----------
    Cada orden cerrada se guarda en SharePoint como:
