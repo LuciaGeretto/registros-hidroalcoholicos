@@ -128,6 +128,11 @@ td input{min-height:38px;padding:6px 8px;font-size:15px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:30;font-size:14px;max-width:calc(100% - 32px)}
 #salen,.salen{min-width:0}#salen .tw{max-width:680px}#salen:empty{display:none}.salen td .sm{white-space:nowrap}
 .agt{border-left:5px solid var(--warn)}.agt.ag{border-left-color:var(--bad)}.agt.no{border-left-color:var(--accent)}.agtb{flex:1 1 100%;font-weight:600}.agtp{border-top:1px solid rgb(255 255 255 / .35);padding-top:10px}
+#pesal{position:fixed;left:0;right:0;bottom:0;z-index:28;display:grid;gap:1px;background:#7A1B12;color:#fff;box-shadow:0 -6px 24px rgb(0 0 0 / .4);padding-bottom:env(safe-area-inset-bottom,0px)}
+#pesal .pa{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:14px 20px;background:#B0261D}
+#pesal .pa>div{flex:1 1 260px;display:grid;gap:2px}#pesal b{font-family:var(--f-head);font-size:24px;line-height:1.15}
+#pesal button{min-height:52px;padding:0 20px;font-size:17px;background:transparent;color:#fff;border:1px solid rgb(255 255 255 / .6)}#pesal button.k{background:#fff;color:#14222B;border-color:#fff}
+body:has(#pesal) .main{padding-bottom:190px}body:has(#pesal) .toast{bottom:150px}@media print{#pesal{display:none}}
 .empty{padding:28px 18px;text-align:center;color:var(--muted)}
 .dev-ok{color:var(--ok);font-weight:600}.dev-bad{color:var(--bad);font-weight:700}.dev-warn{color:var(--warn);font-weight:600}
 .hrow{display:flex;flex-wrap:wrap;gap:12px 36px;align-items:flex-start}
@@ -325,7 +330,7 @@ const INS = DATA.ins, PROP = {}, FAM = {};
 DATA.prop.forEach(p => PROP[p.c] = p);
 DATA.fams.forEach(f => FAM[f.f] = f);
 const MARCAS = { AM: "AM · Airmooding", OS: "OS · Organic Spa", TCS: "TCS · The Candle Shop" }, TIPOS = { ARO: "Aromatizador", DIF: "Difusor" };
-const APP_VERSION = "1.8.1";
+const APP_VERSION = "1.9.3";
 const ROLES = { supervisor: "Supervisor", planificacion: "Planificación", op_elab: "Operario elaboración", op_env: "Operario envasado", deposito: "Depósito", calidad: "Calidad" };
 const ROLE_LBL = { ...ROLES, operario: "Operario (elab. y env.)" };
 const LINEAS = { auto: "Línea automática", semi: "Línea semiautomática" };
@@ -859,6 +864,7 @@ function orderView(o, RO) {
     ${RO ? "" : agtBloque(o)}
     ${o.tipo === "E" ? kgBanner(o, RO) : ""}
     ${o.sec?.vac ? `<div class="banner">Tanque vaciado.${o.sec.vac.v.obs ? " " + esc(o.sec.vac.v.obs) : ""}${sigLine(o.sec.vac)}</div>` : ""}
+    ${(v => v && v.v.res !== "APROBADO" ? `<div class="banner ${CAL_RES[v.v.res][1]}"><b>${CAL_RES[v.v.res][0]}.</b> ${v.v.res === "RECHAZADO" ? "Motivo: " : ""}${esc(v.v.obs || "")}</div>` : "")(o.tipo === "V" ? calVig(o) : null)}
     ${o.sec?.anu ? `<div class="banner bad"><b>Orden anulada.</b> Motivo: ${esc(o.sec.anu.v.motivo)}${sigLine(o.sec.anu)}</div>` : ""}</div>`;
   const live = !RO && !closed(o);
   const secs = o.tipo === "E" ? elabSections(o, live) : envSections(o, live);
@@ -1139,15 +1145,15 @@ function envSections(o, L) {
     (s.lle?.e?.v.un != null ? `<div class="kv"><div><span class="lbl">Unidades producidas</span><b class="num">${fmt(prodUn(o), 0)} un</b>${antesTx({ a: prodUn(o) !== s.lle.e.v.un ? s.lle.e.v.un : null })}</div></div>` : s.lle?.i && !s.lle.e && L && can("operario") ? `<label class="field" style="max-width:260px"><span class="lbl">Unidades producidas</span><input id="lle_un" data-keep="1" inputmode="numeric" placeholder="0"></label>` : "") +
     stampPair(o, ["sec", "lle"], "llenado", L && can("operario") && !!s.lib, 0, "Se inicia con la línea liberada.")));
   out.push(parBlock(o, L));
-  out.push(`<div id="qc_sec" style="scroll-margin-top:70px">${qcBlock(o, L)}</div>`);
   // 3 control de pesos
-  out.push(secBox("3", "Control periódico de frascos", `<span class="chip">${vals(s.pes?.r).length} controles</span>`, frascos(o, L)));
+  out.push(`<div id="pes_sec" style="scroll-margin-top:140px">${secBox("3", "Control periódico de frascos", `<span class="chip">${vals(s.pes?.r).length} controles</span>`, frascos(o, L))}</div>`);
   // 4 primario
   out.push(secBox("4", "Envasado primario · insumos y unidades", s.pri?.sig?.supervisor ? `<span class="chip ok">Cerrado</span>` : `<span class="chip">Abierto</span>`, etapa(o, "pri", h.prim, L, h.un, "Unidades netas", "un")));
   // 5 secundario
   if (h.sec && h.sec.length) out.push(secBox("5", "Envasado secundario · insumos y bultos", s.sec?.sig?.supervisor ? `<span class="chip ok">Cerrado</span>` : `<span class="chip">Abierto</span>`, etapa(o, "sec", h.sec, L, h.bul, "Bultos netos", "bultos")));
   // 6 conciliación
   out.push(secBox(h.sec && h.sec.length ? "6" : "5", "Conciliación de materiales", s.consig?.supervisor ? `<span class="chip ok">Cerrada</span>` : chipDone(s.con), conc(o, L)));
+  out.push(`<div id="qc_sec" style="scroll-margin-top:70px">${qcBlock(o, L)}</div>`);
   { const lin = planOf(o).linea, eqs = lin ? eqArea(lin, true) : [...eqArea("semi", true), ...eqArea("auto", true)];
     out.push(secBox("", "Limpieza de línea", limChip(s.lim) || `<span class="chip">Pendiente</span>`, limBlock(o, L, "lim", { eqs, def: lin ? eqs : [],
       intro: `Al terminar el envasado, registrá la limpieza del filtro y la máquina${lin ? " de la " + LINEAS[lin].toLowerCase() : ""} con el alcohol que usaste.`, bloq: !s.lle?.e ? "Se registra al finalizar el llenado." : "", pend: "La registra el operario al terminar." }))); }
@@ -1173,7 +1179,7 @@ function frascos(o, L) {
     const p = promFrascos(rows, tara, obj), cls = p.dev == null ? "" : p.dev < -TOL_FRASCO * 100 ? "dev-bad" : p.dev < 0 ? "dev-warn" : "dev-ok";
     return `<tr style="border-top:2px solid var(--line)"><td colspan="2"><b>Promedio</b> <span class="note">${rows.length} control${rows.length > 1 ? "es" : ""} · mín. ${fmt(p.min, 1)} · máx. ${fmt(p.max, 1)} g netos</span></td><td class="r num"><b>${fmt(p.g, 1)}</b></td><td class="r num"><b>${fmt(p.net, 1)}</b></td><td class="r num ${cls}"><b>${p.dev == null ? "—" : (p.dev > 0 ? "+" : "") + fmt(p.dev, 1) + " %"}</b></td><td></td></tr>`; })()}</tbody></table></div>`;
   const last = rows.length ? rows[rows.length - 1].f.at : (s.lle?.i?.f.at || null);
-  if (last && !s.lle?.e) { const nx = new Date(new Date(last).getTime() + 30 * 6e4); html += `<p class="note">Próximo control: <b class="num">${nx.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}</b></p>`; }
+  if (enLlenado(o)) html += `<p class="note">${Date.now() >= pesProx(o) ? `<b>Ya corresponde pesar</b> (era a las ${parH(pesProx(o))}).` : `Próximo control: <b class="num">${parH(pesProx(o))}</b>.`} La app avisa con sonido.${L && can("operario") ? ` <button class="lnk" data-act="pesson">Probar sonido</button>` : ""}</p>`;
   if (L && can("operario") && !s.consig?.supervisor) {
     if (!g.t) html += `<div class="row"><label class="field"><span class="lbl">Tara del envase (g)</span><input id="fr_tara" inputmode="decimal"></label><button class="pri" data-act="tara">Registrar tara</button></div>`;
     else html += `<div class="row"><label class="field"><span class="lbl">Peso del frasco lleno (g)</span><input id="fr_g" inputmode="decimal"></label><button class="pri" data-act="frasco">Registrar peso</button></div>`;
@@ -1428,7 +1434,7 @@ const ACT = {
   },
   dl: async d => { const o = S.orders[d.id]; if (S.busy) return; S.busy = true; toast("Generando PDF…");
     try { await verifyOrder(o); const blob = await orderPdf(o);
-      await S.dl.save({ filename: `${o.tipo === "E" ? "F37" : "F41"}_${o.lote}_${(o.cod || "").replace(/[^A-Z0-9]/gi, "")}.pdf`, data: blob }); toast("Orden descargada."); }
+      await S.dl.save({ filename: `${o.tipo === "E" ? "F37" : "F41"}_${o.lote}_${(o.cod || "").replace(/[^A-Z0-9]/gi, "")}.pdf`, data: blob }); toast(S.anexoErr ? "Orden descargada, pero no se pudo adjuntar el PDF de Presea. Bajalo aparte desde Cierre en Presea." : "Orden descargada."); }
     catch (e) { if (e?.code !== "declined") toast(e?.message === "lib" ? "No se pudo cargar el generador de PDF. Revisá la conexión." : "No se pudo descargar (" + (e?.code || e?.message || "error") + ")."); }
     finally { S.busy = false; render(); } },
   csv: async () => {
@@ -1724,7 +1730,7 @@ function pasoV(o) {
   if (!s.con) return ["Conciliación de materiales", "ac"];
   if (!s.scrap && !s.tqv) return ["¿Se vació el tanque?", "ac"];
   if (!s.scrap && s.tqv.v.vacio) return ["Scrap (supervisor)", "warn"];
-  if (!qcUlt(o)) return ["Control de cantidad (supervisor)", "warn"];
+  if (!qcUlt(o)) return ["Control de unidades producidas (supervisor)", "warn"];
   if (calRech(o)) return ["Rechazada por Calidad", "bad"];
   if (!calOk(o)) return [calVig(o) ? "Observada por Calidad" : "Control final de Calidad", "warn"];
   if (!s.presea) return ["Carga en Presea", "warn"];
@@ -2788,7 +2794,7 @@ function loadPdfLib() {
 const pt = s => String(s ?? "").replace(/≈/g, "~").replace(/[✓⚠]/g, "").replace(/[^\x00-\xFF]/g, "");
 function sgt(e) { return e?.f ? `${who(e.f)} · ${fdt(e.f.at)}${S.ver[e.f.id] === "bad" ? " · NO COINCIDE" : ""}` : "Pendiente"; }
 
-async function orderPdf(o) {
+async function orderPdfBase(o, ane) {
   const jsPDF = await loadPdfLib();
   const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
   const R = REVS[o.tipo], M = { top: 31, bottom: 44, left: 12, right: 12 }, W = 210 - M.left - M.right;
@@ -2851,7 +2857,7 @@ async function orderPdf(o) {
     if (s.mac?.i) firmas([["Inicio (OK de Calidad)", s.mac.i], [s.mac.e ? "Fin" : "Fin (con dictamen)", s.mac.e || (dicFinal ? ld.e : null)]]);
     if (s.mrec) T({ head: [["Recirculado", "Inicio", "Fin", "Duración", "Realizó", "Muestra Calidad"]], body: Object.keys(s.mrec).map(Number).sort((a, b) => a - b).map(n => { const g = s.mrec[n], mu = s.mrecmu?.[n]; return [n, g.i ? fdt(g.i.f.at) : "—", g.e ? fdt(g.e.f.at) : "en curso", durTxt(g), g.i ? who(g.i.f) : "—", mu ? `${mu.v.res === "APTO" ? "Para aprobar" : "Sigue macerando"} (${who(mu.f)})` : "—"]; }) });
     sec(7, "Cierre en Presea", s.presea ? "Cargada" : "Pendiente");
-    if (s.presea) { kv(s.presea.v.asset ? [["Archivo", s.presea.v.name], ["Tamaño", fsize(s.presea.v.size)], ["Huella SHA-256", s.presea.v.sha || "—", { fontSize: 6 }]] : [["N° orden", s.presea.v.ord], ["N° recepción", s.presea.v.rec]], s.presea.v.asset ? 1 : 2); firmas([["Supervisor", s.presea]]); }
+    if (s.presea) { kv(s.presea.v.asset ? [["Recepción (PDF)", ane?.n ? `Adjunta al final de esta orden (${ane.n} ${ane.n === 1 ? "página" : "páginas"})` : "No se pudo adjuntar. Descargala desde la orden en la app."], ...(ane?.mal ? [["Atención", "El archivo no coincide con la huella firmada."]] : []), ["Archivo", s.presea.v.name], ["Huella SHA-256", s.presea.v.sha || "—", { fontSize: 6 }]] : [["N° orden", s.presea.v.ord], ["N° recepción", s.presea.v.rec]], s.presea.v.asset ? 1 : 2); firmas([["Supervisor", s.presea]]); }
     sec(8, "Dictamen de Calidad", ld ? ld.e.v.res : "Pendiente");
     const d = s.dic || {}, ks = Object.keys(d).map(Number).sort((a, b) => a - b);
     if (ks.length) T({ head: [["N°", "Resultado", "Densidad 15 °C", "Observación", "Calidad"]], body: ks.map(n => [n, d[n].v.res, d[n].v.dens ? fmt(d[n].v.dens, 4) + " g/mL" : "—", d[n].v.obs || "—", sgt(d[n])]),
@@ -2890,8 +2896,6 @@ async function orderPdf(o) {
     if (s.lib) { T({ head: [["Sector", "Verificación", "Resultado"]], body: LIB_ITEMS.map((t, i) => [t[0], t[1], s.lib.v.r[i]]), columnStyles: { 0: { cellWidth: 36 }, 2: { cellWidth: 22, halign: "center" } } }); firmas([["Supervisor", s.lib]]); }
     sec(n++, "Llenado", s.lle?.e ? "Finalizado" : s.lle?.i ? "En curso" : "Pendiente");
     if (s.lle?.i) { kv([["Duración", durTxt(s.lle)], ["Unidades declaradas", s.lle.e?.v.un != null ? fmt(s.lle.e.v.un, 0) + " un" : "—"]], 2); firmas([["Inicio", s.lle.i], ["Fin", s.lle.e]]); }
-    sec(n++, "Control de cantidad", qcUlt(o) ? QC_RES[qcUlt(o).v.res][0] : "Pendiente");
-    qcList(o).forEach(e => { kv([["Resultado", QC_RES[e.v.res][0]], ["Cantidad", e.v.res === "AJUSTADA" ? `${fmt(e.v.antes, 0)} a ${fmt(e.v.un, 0)} un${e.v.bul != null ? ` · ${fmt(e.v.bul, 0)} bultos` : ""}` : fmt(e.v.un, 0) + " un"]], 2); if (e.v.motivo) kv([["Motivo / aclaración", e.v.motivo]], 1); firmas([["Supervisor", e]]); });
     const g = s.pes || {}, rows = vals(g.r), tara = g.t ? g.t.v.tara : null, obj = h.capg;
     sec(n++, "Control periódico de frascos", `${rows.length} controles`);
     kv([["Tara", tara != null ? fmt(tara, 1) + " g" : "—"], ["Objetivo neto", obj ? fmt(obj, 1) + " g" : "—"], ["Mínimo (-2 %)", obj ? fmt(obj * (1 - TOL_FRASCO), 1) + " g" : "—"]]);
@@ -2920,10 +2924,12 @@ async function orderPdf(o) {
         return [r.c, r.d, ...(v ? ["rec", "ven", "des", "mue", "dev"].map(f => PA({ v: v[f], a: va && va[f] !== v[f] ? va[f] : null })) : ["—", "—", "—", "—", "—"]), pc == null ? "—" : fmt(pc, 1) + " %"]; }),
       styles: { fontSize: 7 }, columnStyles: { 0: { cellWidth: 20 }, 2: { halign: "right" }, 3: { halign: "right" }, 4: { halign: "right" }, 5: { halign: "right" }, 6: { halign: "right" }, 7: { halign: "right" } } });
     firmas([["Operario", s.con], ["Firma Depósito", s.consig?.deposito], ["Firma Supervisor", s.consig?.supervisor]]);
+    sec(n++, "Control de Unidades producidas - Supervisor", qcUlt(o) ? QC_RES[qcUlt(o).v.res][0] : "Pendiente");
+    qcList(o).forEach(e => { kv([["Resultado", QC_RES[e.v.res][0]], ["Cantidad", e.v.res === "AJUSTADA" ? `${fmt(e.v.antes, 0)} a ${fmt(e.v.un, 0)} un${e.v.bul != null ? ` · ${fmt(e.v.bul, 0)} bultos` : ""}` : fmt(e.v.un, 0) + " un"]], 2); if (e.v.motivo) kv([["Motivo / aclaración", e.v.motivo]], 1); firmas([["Supervisor", e]]); });
     if (o.tipo === "V") { const v = calVig(o); sec(n++, "Control final de Calidad", v ? CAL_RES[v.v.res][0] : "Pendiente");
-      calList(o).forEach(e => { kv([["Resultado", CAL_RES[e.v.res][0]], ["Unidades controladas", fmt(e.v.un, 0) + " un"]], 2); if (e.v.obs) kv([["Observación", e.v.obs]], 1); firmas([["Calidad", e]]); }); }
+      calList(o).forEach(e => { kv([["Resultado", CAL_RES[e.v.res][0]], ["Unidades controladas", fmt(e.v.un, 0) + " un"]], 2); if (e.v.obs) kv([[e.v.res === "RECHAZADO" ? "Motivo del rechazo" : "Observación", e.v.obs]], 1); firmas([["Calidad", e]]); }); }
     sec(n++, "Cierre en Presea", s.presea ? "Cargada" : "Pendiente");
-    if (s.presea) { kv(s.presea.v.asset ? [["Archivo", s.presea.v.name], ["Tamaño", fsize(s.presea.v.size)], ["Huella SHA-256", s.presea.v.sha || "—", { fontSize: 6 }]] : [["N° orden", s.presea.v.ord], ["N° recepción", s.presea.v.rec]], s.presea.v.asset ? 1 : 2); firmas([["Supervisor", s.presea]]); }
+    if (s.presea) { kv(s.presea.v.asset ? [["Recepción (PDF)", ane?.n ? `Adjunta al final de esta orden (${ane.n} ${ane.n === 1 ? "página" : "páginas"})` : "No se pudo adjuntar. Descargala desde la orden en la app."], ...(ane?.mal ? [["Atención", "El archivo no coincide con la huella firmada."]] : []), ["Archivo", s.presea.v.name], ["Huella SHA-256", s.presea.v.sha || "—", { fontSize: 6 }]] : [["N° orden", s.presea.v.ord], ["N° recepción", s.presea.v.rec]], s.presea.v.asset ? 1 : 2); firmas([["Supervisor", s.presea]]); }
   }
   // limpiezas de equipos registradas en la orden (y las que se decidió no hacer)
   const etq = k => k === "limt" ? "Tanque, antes de elaborar" : k === "limtb" ? "Bomba, después del tanque" : k === "lim" ? (o.tipo === "E" ? "Bomba, después de recircular" : "Línea, fin de envasado")
@@ -3008,7 +3014,7 @@ function parPanel(o, L) {
   return `<div class="and ${ab ? "stop" : "prod"}">
     <div class="and-h"><div><div>${ab ? "Parada" : "En marcha"}${planOf(o).linea ? " en " + LINEAS[planOf(o).linea].toLowerCase() : ""}</div><div class="and-c">${esc(h.fin)}</div><div>${esc(h.det || "")}</div></div>
       <div><div>${ab ? "Parada hace" : "Desde que arrancó"}</div><div class="and-t" data-tick="${desde}">${parCron(Date.now() - desde)}</div></div></div>
-    <div class="and-f">${parFig("Lote", esc(o.lote))}${parFig("Arrancó", parDH(c.ini))}${parFig("Solicitadas", fmt(h.un, 0) + " un")}${c.vel ? parFig("Velocidad", fmt(c.vel, 2) + " un/min") + parFig("Estimado hecho", "≈ " + fmt(Math.min(c.teo, h.un), 0)) + parFig("Fin estimado", ab ? "Parada" : falta > 0 ? parH(Date.now() + falta / c.vel * 6e4) : "Ya debería estar") : ""}${parFig("Paradas", c.ps.length ? `${c.ps.length} · ${parDur(c.par)}` : "0")}</div>
+    <div class="and-f">${parFig("Lote", esc(o.lote))}${parFig("Arrancó", parDH(c.ini))}${parFig("Solicitadas", fmt(h.un, 0) + " un")}${c.vel ? parFig("Velocidad", fmt(c.vel, 2) + " un/min") + parFig("Estimado hecho", "≈ " + fmt(Math.min(c.teo, h.un), 0)) + parFig("Fin estimado", ab ? "Parada" : falta > 0 ? parH(Date.now() + falta / c.vel * 6e4) : "Ya debería estar") : ""}${parFig("Paradas", c.ps.length ? `${c.ps.length} · ${parDur(c.par)}` : "0")}${parFig("Próximo peso", parH(pesProx(o)))}</div>
     ${c.vel ? `<div class="and-bar"><i style="width:${Math.min(100, c.teo / h.un * 100).toFixed(1)}%"></i></div>` : `<div class="note">Falta la velocidad de ${esc(h.fam || h.fin)} en esta línea. Se carga en Datos maestros.</div>`}
     ${agtVig(o) ? `<div class="agtp">${agtTxt(o)}</div>` : ""}
     ${L && !op ? parSinRol() : ""}
@@ -3023,7 +3029,7 @@ function parBarra(o, L) {
   if (!can("operario")) return "";
   return `<div class="pbar ${ab ? "stop" : ""}" role="region" aria-label="Paradas de línea"><span class="st">${ab ? "Línea parada" : "En marcha"} <b data-tick="${ab ? ab.a : c.ini}">${parCron(Date.now() - (ab ? ab.a : c.ini))}</b></span>
     ${p ? `<select id="pb_mot" data-pbm="${p.id}" data-id="${esc(o.id)}" data-fixed="1" aria-label="Motivo de la parada"${dis}><option value="">${ab ? "¿Por qué paró?" : `Falta el motivo de las ${parH(p.a)}`}</option>${PAR_MOT.map((m, i) => `<option value="${i}" ${p.m === m ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>` : ""}
-    ${ab ? `<button class="k" data-act="parfin" data-id="${esc(o.id)}" data-k="${ab.id}"${dis}>Volver a arrancar</button>` : `<button data-act="parini" data-id="${esc(o.id)}"${dis}>Marcar parada</button>`}<button data-act="parterm" data-id="${esc(o.id)}"${dis}>Finalizar llenado</button>${agtVig(o) ? `<span class="agtb">${esc(agtCorto(o))}</span>` : ""}</div>`;
+    ${ab ? `<button class="k" data-act="parfin" data-id="${esc(o.id)}" data-k="${ab.id}"${dis}>Volver a arrancar</button>` : `<button data-act="parini" data-id="${esc(o.id)}"${dis}>Marcar parada</button>`}<button data-act="parterm" data-id="${esc(o.id)}"${dis}>Finalizar llenado</button><span class="agtb">${[pesNota(o), agtCorto(o)].filter(Boolean).map(esc).join(" · ")}</span></div>`;
 }
 function parMotivos(o, p, dis) { return `<div class="and-m">${PAR_MOT.map((m, i) => `<button data-act="parmot" data-id="${esc(o.id)}" data-k="${p.id}" data-m="${i}" class="${p.m === m ? "on" : ""}"${dis}>${parBr(m)}</button>`).join("")}</div>`; }
 function parTabla(o, L) {
@@ -3162,7 +3168,7 @@ function qcPrev(o, un, bul) {
 function qcBlock(o, L) {
   const s = o.sec || {}, u = qcUlt(o), l = qcList(o), sup = L && can("supervisor"), m = S.qcm?.id === o.id ? S.qcm.m : "";
   const chip = u ? `<span class="chip ${QC_RES[u.v.res][1]}">${QC_RES[u.v.res][0]}</span>` : `<span class="chip ${s.lle?.e ? "warn" : ""}">${s.lle?.e ? "Falta el control del supervisor" : "Pendiente"}</span>`;
-  if (!s.lle?.e || prodUn(o) == null) return secBox("", "Control de cantidad", chip, pend("El supervisor controla la cantidad cuando el operario finaliza el llenado."));
+  if (!s.lle?.e || prodUn(o) == null) return secBox("", "Control de Unidades producidas - Supervisor", chip, pend("El supervisor controla las unidades producidas cuando el operario finaliza el llenado."));
   let html = qcRefs(o) + l.map(e => `<div class="line"><div><b>${QC_RES[e.v.res][0]}</b>${e.v.res === "AJUSTADA" ? ` · de ${fmt(e.v.antes, 0)} a <b class="num">${fmt(e.v.un, 0)} un</b>${e.v.bul != null ? ` · ${fmt(e.v.bul, 0)} bultos` : ""}` : ` · ${fmt(e.v.un, 0)} un`}</div>${e.v.motivo ? `<div>${esc(e.v.motivo)}</div>` : ""}${sigLine(e, "Supervisor")}</div>`).join("");
   if (!sup) html += u ? "" : pend("La controla el supervisor.");
   else if (u && !m) html += `<div class="bar"><button class="sm ghost" data-act="qcm" data-m="ACLARADA">Agregar aclaración</button><button class="sm ghost" data-act="qcm" data-m="AJUSTADA">Corregir la cantidad</button></div>`;
@@ -3174,23 +3180,32 @@ function qcBlock(o, L) {
         ${aj ? `<div id="qc_prev">${qcPrev(o, num(DRAFT[o.id + "|qc_un"]) > 0 ? qcTxt(DRAFT[o.id + "|qc_un"]) : NaN, conB ? qcBulTx(o, DRAFT[o.id + "|qc_un"], DRAFT[o.id + "|qc_bul"]) : null)}</div>` : ""}
         <div class="bar"><button class="ghost" data-act="qcm" data-m="">Cancelar</button><button class="pri sp" data-act="${aj ? "qcaj" : "qcac"}"${S.busy ? " disabled" : ""}>${aj ? "Firmar ajuste de cantidad" : "Firmar aclaración"}</button></div>`; }
   }
-  return secBox("", "Control de cantidad", chip, html);
+  return secBox("", "Control de Unidades producidas - Supervisor", chip, html);
 }
 const qcTxt = t => { t = String(t ?? "").trim().replace(/[.\s](?=\d{3}(\D|$))/g, ""); return t === "" ? NaN : Math.round(num(t)); };
 function qcBulTx(o, un, b) { const x = qcTxt(b); return x >= 0 ? x : qcTxt(un) > 0 ? qcBul(o, qcTxt(un)) : null; }
 document.addEventListener("input", e => { if (e.target.id !== "qc_un" && e.target.id !== "qc_bul") return; const o = cur(), p = document.getElementById("qc_prev"); if (!o || !p) return; const hayB = !!document.getElementById("qc_bul"), un = qcTxt(V("qc_un"));
   p.innerHTML = qcPrev(o, un, hayB ? qcBulTx(o, V("qc_un"), V("qc_bul")) : null); if (e.target.id === "qc_un" && hayB) document.getElementById("qc_bul").placeholder = un > 0 && qcBul(o, un) != null ? String(qcBul(o, un)) : "Se calcula solo"; });
 function qcLimpia(o) { S.qcm = null; ["qc_un", "qc_bul", "qc_mot"].forEach(k => { delete DRAFT[o.id + "|" + k]; TOUCHED.delete(k); }); }
-const qcFirma = (o, v) => sign(o, ["sec", "qc", String(Math.max(0, ...Object.keys(o.sec?.qc || {}).map(Number)) + 1)], v);
+/* al firmar las unidades producidas, el supervisor firma también el envasado primario y el secundario (los que el operario ya firmó) */
+const QC_ET = [["pri", "envasado primario"], ["sec", "envasado secundario"]];
+const qcEts = o => QC_ET.filter(([k]) => (k === "pri" || o.em.v.sec?.length) && !o.sec?.[k]?.sig?.supervisor);
+const qcYa = o => qcEts(o).filter(([k]) => o.sec?.[k]?.cie), qcNo = o => qcEts(o).filter(([k]) => !o.sec?.[k]?.cie);
+const qcNota = o => (qcYa(o).length ? `<p>Con esta firma también firmás: <b>${qcYa(o).map(x => x[1]).join(" y ")}</b>.</p>` : "") + (qcNo(o).length ? `<div class="banner warn">El operario todavía no firmó las cantidades del ${qcNo(o).map(x => x[1]).join(" ni del ")}. Eso no se firma solo: lo vas a tener que firmar después.</div>` : "");
+async function qcFirma(o, v) {
+  const ets = qcYa(o), ok = await sign(o, ["sec", "qc", String(Math.max(0, ...Object.keys(o.sec?.qc || {}).map(Number)) + 1)], v); if (!ok) return ok;
+  for (const [k, t] of ets) if (!(await sign(S.orders[o.id] || o, ["sec", k, "sig", "supervisor"], { ok: true, con: "Control de unidades producidas" }))) { toast(`Se firmaron las unidades, pero no el ${t}. Firmalo en su sección.`); break; }
+  return ok;
+}
 Object.assign(ACT, {
   qcm: d => { const o = cur(); if (!d.m) qcLimpia(o); else S.qcm = { id: o.id, m: d.m }; render(); },
-  qcok: () => { const o = cur(), un = prodUn(o); if (!can("supervisor") || un == null) return; ask("Firma Supervisor · cantidad controlada", `<p>Confirmás <b class="big">${fmt(un, 0)} un</b> del lote <span class="mono">${esc(o.lote)}</span>.</p>`, () => qcFirma(o, { res: "OK", un })); },
+  qcok: () => { const o = cur(), un = prodUn(o); if (!can("supervisor") || un == null) return; ask("Firma Supervisor · cantidad controlada", `<p>Confirmás <b class="big">${fmt(un, 0)} un</b> del lote <span class="mono">${esc(o.lote)}</span>.</p>${qcNota(o)}`, () => qcFirma(o, { res: "OK", un })); },
   qcac: () => { const o = cur(), un = prodUn(o), motivo = V("qc_mot"); if (!can("supervisor")) return; if (!motivo) { toast("Escribí la aclaración."); return; }
-    ask("Firma Supervisor · aclaración de cantidad", `<p>La cantidad sigue en <b>${fmt(un, 0)} un</b>.</p><p>${esc(motivo)}</p>`, async () => { const ok = await qcFirma(o, { res: "ACLARADA", un, motivo }); if (ok) qcLimpia(o); return ok; }); },
+    ask("Firma Supervisor · aclaración de cantidad", `<p>La cantidad sigue en <b>${fmt(un, 0)} un</b>.</p><p>${esc(motivo)}</p>${qcNota(o)}`, async () => { const ok = await qcFirma(o, { res: "ACLARADA", un, motivo }); if (ok) qcLimpia(o); return ok; }); },
   qcaj: () => { const o = cur(), antes = prodUn(o), un = qcTxt(V("qc_un")), motivo = V("qc_mot"), hayB = !!document.getElementById("qc_bul"), tb = V("qc_bul"), bul = hayB ? qcBulTx(o, V("qc_un"), tb) : null; if (!can("supervisor")) return;
     if (!(un > 0)) { toast("Poné las unidades correctas."); return; } if (tb && !(qcTxt(tb) >= 0)) { toast("Revisá los bultos: tiene que ser un número."); return; }
     if (un === antes && (bul == null || bul === (netEf(o, "sec")?.v ?? qcBul(o, antes)))) { toast("Es la misma cantidad. Si solo querés dejar una nota, usá la aclaración."); return; } if (!motivo) { toast("Escribí el motivo del ajuste."); return; }
-    ask("Firma Supervisor · ajuste de cantidad", `<p>De ${fmt(antes, 0)} a <b class="big">${fmt(un, 0)} un</b>${bul != null ? ` · ${fmt(bul, 0)} bultos` : ""}</p><p>${esc(motivo)}</p><p class="note">Se recalculan insumos, unidades netas, conciliación, tanque y velocidad real. Lo que declaró cada persona queda guardado.</p>`, async () => {
+    ask("Firma Supervisor · ajuste de cantidad", `<p>De ${fmt(antes, 0)} a <b class="big">${fmt(un, 0)} un</b>${bul != null ? ` · ${fmt(bul, 0)} bultos` : ""}</p><p>${esc(motivo)}</p><p class="note">Se recalculan insumos, unidades netas, conciliación, tanque y velocidad real. Lo que declaró cada persona queda guardado.</p>${qcNota(o)}`, async () => {
       const v = { res: "AJUSTADA", antes, un, motivo, rows: qcRows(o, un) }; if (bul != null) v.bul = bul; const ok = await qcFirma(o, v);
       if (ok) { qcLimpia(o); Object.keys(DRAFT).filter(k => k.startsWith(o.id + "|") && /\|(et_|cn_(ven|rec|mue)_)/.test(k)).forEach(k => { TOUCHED.delete(k.split("|")[1]); delete DRAFT[k]; }); } return ok; }); },
 });
@@ -3206,19 +3221,18 @@ function calList(o) { const q = o.sec?.cal || {}; return Object.keys(q).map(Numb
 // el control vale mientras no haya un ajuste de cantidad posterior
 function calVig(o) { const l = calList(o), e = l[l.length - 1], a = qcAj(o); return e && !(a && a.f.at > e.f.at) ? e : null; }
 const calOk = o => calVig(o)?.v.res === "APROBADO", calRech = o => calVig(o)?.v.res === "RECHAZADO";
-function calFalta(o) { const s = o.sec || {}; return [[s.lle?.e, "finalizar el llenado"], [qcUlt(o), "el control de cantidad del supervisor"], [s.con, "la conciliación de materiales"]].filter(x => !x[0]).map(x => x[1]); }
+function calFalta(o) { const s = o.sec || {}; return [[s.lle?.e, "finalizar el llenado"], [qcUlt(o), "el control de unidades producidas del supervisor"], [s.con, "la conciliación de materiales"]].filter(x => !x[0]).map(x => x[1]); }
 const calPend = o => o.tipo === "V" && !o.sec?.anu && !o.sec?.presea && !calFalta(o).length && !calOk(o) && !calRech(o);
 function calResumen(o) {
   const s = o.sec, h = o.em.v, rows = vals(s.pes?.r), t = s.pes?.t?.v.tara || 0, mal = h.capg ? rows.filter(e => e.v.g - t < h.capg * (1 - TOL_FRASCO)).length : 0, nos = (s.lib?.v.r || []).filter(x => x === "NO").length, q = qcUlt(o), un = prodUn(o), ce = conEf(o)?.rows || {};
-  const des = concItems(o).filter((_, j) => { const v = ce[j]; return v && v.rec > 0 && Math.abs((v.ven + v.des + v.mue + v.dev) / v.rec * 100 - 100) > 0.5; }).length, ps = parCalc(o)?.ps || [], sm = ps.filter(p => !p.m).length;
+  const des = concItems(o).filter((_, j) => { const v = ce[j]; return v && v.rec > 0 && Math.abs((v.ven + v.des + v.mue + v.dev) / v.rec * 100 - 100) > 0.5; }).length;
   const fp = [["pri", "primario"], ...(h.sec?.length ? [["sec", "secundario"]] : [])].filter(([k]) => !s[k]?.sig?.supervisor).map(x => x[1]); if (!s.consig?.supervisor) fp.push("conciliación");
   const F = (a, b, ok) => `<tr><td>${a}</td><td>${b}</td><td><span class="chip ${ok ? "ok" : "warn"}">${ok ? "Bien" : "Revisar"}</span></td></tr>`;
   return `<div class="tw"><table><thead><tr><th>Punto</th><th>Qué dice la orden</th><th></th></tr></thead><tbody>
     ${F("Liberación de línea", nos ? `${nos} ítem${nos > 1 ? "s" : ""} en NO` : "Todos los ítems verificados", s.lib && !nos)}
     ${F("Control de frascos", rows.length ? `${rows.length} control${rows.length > 1 ? "es" : ""}${h.capg ? ` · ${mal ? mal + " por debajo del mínimo" : "todos sobre el mínimo"}` : " · sin peso objetivo"}` : "Sin controles de peso", rows.length && h.capg && !mal)}
-    ${F("Cantidad", `${fmt(un, 0)} de ${fmt(h.un, 0)} un · ${esc(QC_RES[q.v.res][0].toLowerCase())}${q.v.motivo ? ": " + esc(q.v.motivo) : ""}`, q.v.res !== "AJUSTADA")}
+    ${F("Unidades terminadas", `${fmt(un, 0)} de ${fmt(h.un, 0)} un · ${esc(QC_RES[q.v.res][0].toLowerCase())}${q.v.motivo ? ": " + esc(q.v.motivo) : ""}`, q.v.res !== "AJUSTADA")}
     ${F("Conciliación", des ? `${des} insumo${des > 1 ? "s" : ""} no concilia${des > 1 ? "n" : ""}` : "Todos los insumos concilian", !des)}
-    ${F("Paradas", ps.length ? `${ps.length} · ${parDur(parCalc(o).par)}${sm ? ` · ${sm} sin motivo` : ""}` : "Sin paradas", !sm)}
     ${F("Firmas del supervisor", fp.length ? "Falta en " + fp.join(", ") : "Completas", !fp.length)}
     ${F("Observaciones", vals(o.obs).length ? `${vals(o.obs).length} para leer` : "Ninguna", !vals(o.obs).length)}
   </tbody></table></div>`;
@@ -3226,14 +3240,14 @@ function calResumen(o) {
 function calBlock(o, L) {
   const s = o.sec || {}, v = calVig(o), l = calList(o), falta = calFalta(o), cal = L && can("calidad") && !v?.v.res?.startsWith("APR"), d = S.cald?.id === o.id ? S.cald.r : "";
   const chip = v ? `<span class="chip ${CAL_RES[v.v.res][1]}">${CAL_RES[v.v.res][0]}</span>` : `<span class="chip ${falta.length ? "" : "warn"}">${falta.length ? "Pendiente" : "Espera a Calidad"}</span>`;
-  const hist = l.map(e => `<div class="line"><div><b>${CAL_RES[e.v.res][0]}</b> · ${fmt(e.v.un, 0)} un</div>${e.v.obs ? `<div>${esc(e.v.obs)}</div>` : ""}${sigLine(e, "Calidad")}</div>`).join("");
+  const hist = l.map(e => `<div class="line"><div><b>${CAL_RES[e.v.res][0]}</b> · ${fmt(e.v.un, 0)} un</div>${e.v.obs ? `<div>${e.v.res === "RECHAZADO" ? "Motivo del rechazo: " : ""}${esc(e.v.obs)}</div>` : ""}${sigLine(e, "Calidad")}</div>`).join("");
   let html;
   if (s.presea && !l.length) html = pend("Esta orden se cerró antes de que existiera este control.");
   else if (falta.length && !l.length) html = pend(`Se habilita al terminar el envasado. Falta ${falta.join(", ").replace(/, ([^,]*)$/, " y $1")}.`);
   else {
     html = (s.lle?.e && s.con && qcUlt(o) ? calResumen(o) : "") + hist + (l.length && !v ? `<div class="banner warn">El supervisor ajustó la cantidad después del último control. Calidad tiene que controlar de nuevo.</div>` : "");
     if (cal && !falta.length) html += `<div class="lbl">Resultado del control final</div><div class="qc-o">${[["APROBADO", "Aprobar"], ["OBSERVADO", "Observar: hay algo que corregir"], ["RECHAZADO", "Rechazar"]].map(([k, t]) => `<button data-act="cald" data-r="${k}" class="${d === k ? "on" : ""}">${t}</button>`).join("")}</div>
-      ${d ? `<label class="field"><span class="lbl">Observación${d === "APROBADO" ? " (opcional)" : ""}</span><textarea id="cal_obs" data-keep="1" placeholder="${d === "OBSERVADO" ? "Qué hay que corregir y quién" : d === "RECHAZADO" ? "Motivo del rechazo" : ""}"></textarea></label><div class="bar"><button class="pri sp" data-act="calf"${S.busy ? " disabled" : ""}>Firmar control final</button></div>` : ""}`;
+      ${d ? `<label class="field"><span class="lbl">${d === "RECHAZADO" ? "¿Por qué se rechaza? (obligatorio)" : d === "OBSERVADO" ? "¿Qué hay que corregir? (obligatorio)" : "Observación (opcional)"}</span><textarea id="cal_obs" data-keep="1" placeholder="${d === "OBSERVADO" ? "Qué hay que corregir y quién" : d === "RECHAZADO" ? "Motivo del rechazo" : ""}"></textarea></label><div class="bar"><button class="pri sp" data-act="calf"${S.busy ? " disabled" : ""}>Firmar control final</button></div>` : ""}`;
     else if (!v || v.v.res === "OBSERVADO") html += pend(v ? "Cuando esté corregido, Calidad lo controla de nuevo." : "Lo firma Calidad.");
   }
   return secBox("", "Control final de Calidad", chip, html);
@@ -3242,7 +3256,7 @@ Object.assign(ACT, {
   cald: d => { S.cald = { id: cur().id, r: d.r }; render(); },
   calf: () => { const o = cur(), r = S.cald?.id === o.id ? S.cald.r : "", obs = V("cal_obs"); if (!r || !can("calidad") || calFalta(o).length) return;
     if (r !== "APROBADO" && !obs) { toast(r === "OBSERVADO" ? "Escribí qué hay que corregir." : "Escribí el motivo del rechazo."); return; }
-    ask("Firma Calidad · control final del envasado", `<p>Lote <b class="mono">${esc(o.lote)}</b> · ${esc(o.em.v.fin)} · ${fmt(prodUn(o), 0)} un</p><p>Resultado: <b>${CAL_RES[r][0]}</b></p>${obs ? `<p>${esc(obs)}</p>` : ""}${r === "RECHAZADO" ? `<div class="banner bad">La orden queda cerrada como rechazada y no se puede cargar en Presea.</div>` : ""}`, async () => {
+    ask("Firma Calidad · control final del envasado", `<p>Lote <b class="mono">${esc(o.lote)}</b> · ${esc(o.em.v.fin)} · ${fmt(prodUn(o), 0)} un</p><p>Resultado: <b>${CAL_RES[r][0]}</b></p>${obs ? `<p>${r === "RECHAZADO" ? "Motivo: " : ""}${esc(obs)}</p>` : ""}${r === "RECHAZADO" ? `<div class="banner bad">La orden queda cerrada como rechazada y no se puede cargar en Presea.</div>` : ""}`, async () => {
       const v = { res: r, un: prodUn(o) }; if (obs) v.obs = obs; const ok = await sign(o, ["sec", "cal", String(Math.max(0, ...Object.keys(o.sec?.cal || {}).map(Number)) + 1)], v); if (ok) { S.cald = null; delete DRAFT[o.id + "|cal_obs"]; } return ok; }); },
   calir: d => { ACT.open({ id: d.id }); document.getElementById("cal_sec")?.scrollIntoView({ block: "start" }); },
 });
@@ -3364,6 +3378,65 @@ Object.assign(ACT, { agt: d => { const o = S.orders[d.id]; if (!o || !agtViva(o)
     <label class="field" style="margin-top:10px"><span class="lbl">Si no se agota, guardar para (opcional)</span><input id="agt_p" autocomplete="off" value="${esc(a?.para || "")}"></label>`, async () => {
     const v = V("agt_v"), p = V("agt_p"); if (!v) { toast("Elegí si hay que agotar el tanque."); return false; } const n = Math.max(0, ...Object.keys(o.sec?.agt || {}).map(Number)) + 1;
     return sign(o, ["sec", "agt", String(n)], { agota: v === "1", ...(v === "0" && p ? { para: p } : {}) }); }); } });
+
+/* ---------- alerta de control de peso cada 30 min durante el llenado ----------
+   Cuenta desde el último peso (o desde el arranque). Con la línea parada no suena: avisa al volver a arrancar. */
+const PES_MIN = 30, PES_POSP = 5, PESAL = { posp: {}, son: 0, ctx: null, lock: null };
+const pesRol = () => !S.preview && ["op_env", "operario"].some(r => myRoles().has(r));
+function pesProx(o) { const t = vals(o.sec?.pes?.r).map(e => parMs(e.f)), i = parMs(o.sec.lle.i.f); return Math.max(i, ...t) + PES_MIN * 6e4; }
+function pesVivas() { if (!S.loaded || !pesRol()) return []; const ls = parLineas(); return S.list.filter(o => enLlenado(o) && (ls.length > 1 || !planOf(o).linea || planOf(o).linea === ls[0])); }
+function pesVencidas(n = Date.now()) { return pesVivas().filter(o => !parAbierta(o) && n >= pesProx(o) && n >= (PESAL.posp[o.id] || 0)); }
+function pesSuena() {
+  try { const A = PESAL.ctx; if (A && A.state !== "closed") { if (A.state === "suspended") A.resume(); [0, 0.28, 0.56, 1.1, 1.38, 1.66].forEach((d, i) => { const o = A.createOscillator(), g = A.createGain(), t = A.currentTime + d; o.type = "square"; o.frequency.value = i % 3 === 2 ? 1320 : 990; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22); o.connect(g).connect(A.destination); o.start(t); o.stop(t + 0.24); }); } } catch (e) { }
+  try { navigator.vibrate?.([300, 150, 300, 150, 300]); } catch (e) { }
+}
+/* el navegador solo deja sonar después de un toque en la pantalla */
+["pointerdown", "keydown"].forEach(e => document.addEventListener(e, () => { try { if (!PESAL.ctx) PESAL.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (PESAL.ctx.state === "suspended") PESAL.ctx.resume(); } catch (x) { } }, { passive: true }));
+async function pesPantalla(on) {
+  try { if (on && !PESAL.lock && !document.hidden && navigator.wakeLock) { PESAL.lock = "…"; const l = await navigator.wakeLock.request("screen"); PESAL.lock = l; l.addEventListener("release", () => { PESAL.lock = null; }); } else if (!on && PESAL.lock?.release) { const l = PESAL.lock; PESAL.lock = null; l.release(); } } catch (e) { PESAL.lock = null; }
+}
+const PES_TIT = document.title;
+function pesTick() {
+  const n = Date.now(), vs = pesVencidas(n); pesPantalla(pesVivas().length > 0);
+  let el = document.getElementById("pesal");
+  if (!vs.length) { if (el) { el.remove(); document.title = PES_TIT; } PESAL.son = 0; return; }
+  if (!el) { el = document.createElement("div"); el.id = "pesal"; el.setAttribute("role", "alert"); document.body.appendChild(el); }
+  const k = vs.map(o => o.id + Math.floor((n - pesProx(o)) / 6e4)).join();
+  if (el.dataset.k !== k) { el.dataset.k = k; el.innerHTML = vs.map(o => { const m = Math.floor((n - pesProx(o)) / 6e4), nP = vals(o.sec?.pes?.r).length;
+    return `<div class="pa"><div><b>Pesá un frasco</b><span>${esc(o.em.v.fin)} · lote ${esc(o.lote)}. ${nP ? `Último peso ${parH(pesProx(o) - PES_MIN * 6e4)}` : "Todavía no hay ningún peso"}${m >= 1 ? ` · ${m} min de atraso` : ""}</span></div><button class="k" data-act="pesir" data-id="${esc(o.id)}">Ir a pesar</button><button data-act="pespos" data-id="${esc(o.id)}">Avisar en ${PES_POSP} min</button></div>`; }).join(""); }
+  document.title = "⚠ Pesá un frasco";
+  if (n - PESAL.son >= 6e4) { PESAL.son = n; pesSuena(); }
+}
+Object.assign(ACT, {
+  pesir: d => { const o = S.orders[d.id]; if (!o) return; if (S.modal) S.modal = null; PESAL.posp[o.id] = Date.now() + 2 * 6e4; if (!(S.view.s === "order" && S.view.id === o.id)) ACT.open({ id: o.id }); pesTick(); document.getElementById("pes_sec")?.scrollIntoView({ block: "center" }); (document.getElementById("fr_g") || document.getElementById("fr_tara"))?.focus({ preventScroll: true }); },
+  pespos: d => { PESAL.posp[d.id] = Date.now() + PES_POSP * 6e4; pesTick(); },
+  pesson: () => { pesSuena(); toast("Si no lo escuchaste, subí el volumen de la tablet."); },
+});
+function pesNota(o) { return enLlenado(o) ? `Próximo peso ${parH(pesProx(o))}` : ""; }
+setInterval(pesTick, 3000); document.addEventListener("visibilitychange", () => { if (!document.hidden) pesTick(); });
+
+/* ---------- la orden descargada lleva adjunto, al final, el PDF de recepción de Presea ---------- */
+let pdfUneP = null;
+function loadPdfUne() { return pdfUneP || (pdfUneP = (window.PDFLib ? Promise.resolve() : loadScript("https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js")).then(() => { if (!window.PDFLib) throw new Error("lib"); return window.PDFLib; }).catch(e => { pdfUneP = null; throw e; })); }
+async function preseaBytes(o) {
+  const v = o.sec.presea.v;
+  try { let b; if (S.assets?.fetch) b = await S.assets.fetch(v.asset); else { const r = await fetch("/_blob/" + v.asset); if (!r.ok) throw new Error("http"); b = await r.blob(); }
+    const a = await new Blob([b]).arrayBuffer(); if (a.byteLength) return a; } catch (e) { }
+  // si ya se liberó de Supabase, está en SharePoint
+  if (typeof spToken === "function" && spListo()) { const ar = o.sec?.arch || {}, k = Object.keys(ar).map(Number).sort((x, y) => y - x).find(n => ar[n].v.presea?.n), a = k != null ? ar[k].v : null;
+    if (a) { const tok = await spToken(false), r = await fetch(`https://graph.microsoft.com/v1.0/sites/${await spSite(tok)}/drive/root:/${spEnc(a.carpeta + "/" + a.presea.n)}:/content`, { headers: { Authorization: "Bearer " + tok } }); if (r.ok) return r.arrayBuffer(); } }
+  throw new Error("no disponible");
+}
+async function preseaAnexo(o) {
+  const v = o.sec?.presea?.v; if (!v?.asset) return null;
+  try { const L = await loadPdfUne(), a = await preseaBytes(o), sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", a))].map(x => x.toString(16).padStart(2, "0")).join(""), doc = await L.PDFDocument.load(a);
+    return { doc, n: doc.getPageCount(), mal: !!v.sha && v.sha !== sha }; } catch (e) { return { err: true }; }
+}
+async function orderPdf(o) {
+  const x = await preseaAnexo(o), base = await orderPdfBase(o, x); S.anexoErr = !!x?.err; if (!x?.doc) return base;
+  try { const L = await loadPdfUne(), d = await L.PDFDocument.load(await base.arrayBuffer()); (await d.copyPages(x.doc, x.doc.getPageIndices())).forEach(p => d.addPage(p)); return new Blob([await d.save()], { type: "application/pdf" }); }
+  catch (e) { S.anexoErr = true; return orderPdfBase(o, { err: true }); }
+}
 
 /* ---------- Respaldo en SharePoint (solo versión independiente) ----------
    Cada orden cerrada se guarda en SharePoint como:
@@ -3597,7 +3670,9 @@ async function saEntrar(usuarioTipeado) {
   saInactividad(); boot();
 }
 let saT = null;
-function saInactividad() { const r = () => { clearTimeout(saT); saT = setTimeout(saSalir, SA_INACT_MIN * 60000); }; ["click", "keydown", "touchstart"].forEach(e => document.addEventListener(e, r, { passive: true })); r(); }
+function saInactividad() { const r = () => { clearTimeout(saT); saT = setTimeout(saVence, SA_INACT_MIN * 60000); }; ["click", "keydown", "touchstart"].forEach(e => document.addEventListener(e, r, { passive: true })); r(); }
+// con un llenado en curso la sesión aguanta 10 min más, para que la alerta de peso (cada 30 min) llegue antes del cierre
+function saVence() { if (typeof pesVivas === "function" && pesVivas().length) saT = setTimeout(saSalir, 10 * 60000); else saSalir(); }
 async function saSalir() { try { await sb.auth.signOut(); } catch (e) { } location.reload(); }
 function saBar() { return `<button class="sm ghost" data-act="saclave">Cambiar contraseña</button><button class="sm ghost" data-act="sasalir">Salir</button>`; }
 
